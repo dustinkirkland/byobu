@@ -624,8 +624,13 @@ def tmux_alerts_mark_windows_as_byobu_does(ui, p0, p1):
         # In an agent's window, the agent's state says more than its bell
         set_agent(tmux_fmt("e2e:6", "#{pane_id}"), "working")
         row = picker_row(ui, "window", "6:ring")
-        wait_until(lambda: row.locator(".ctx-mark").inner_text() == "\u25d4",
-                   "the agent's bell window to show its state, \u25d4")
+        spin = "\u25cb\u25d4\u25d1\u25d5"
+        wait_until(lambda: row.locator(".ctx-mark").inner_text() in spin,
+                   "the agent's bell window to show its state, working")
+        # ... spinning, a frame a second, with nothing more from the server
+        seen = set()
+        wait_until(lambda: seen.add(row.locator(".ctx-mark").inner_text()) or len(seen & set(spin)) >= 2,
+                   "the working mark to move")
         close_picker(ui)
         # ... but the chip counts only blocked and failed agents
         wait_text(ui, "#agent-chip", None)

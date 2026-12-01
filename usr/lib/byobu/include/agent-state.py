@@ -57,7 +57,7 @@ MARKS = (("blocked", "?"),        # an agent needs you
          ("done", "◉"),           # an agent finished, not yet seen
          ("activity", "@"),       # new output, not yet seen
          ("silence", "~"),        # no output for monitor-silence seconds
-         ("working", "◔"),        # an agent is busy
+         ("working", "○◔◑◕"),     # an agent is busy (spinning: see SPIN)
          ("idle", "-"))           # nothing to report
 
 # The window's panes' states, and whether any pane holds an agent
@@ -86,10 +86,25 @@ _CONDITIONS = (("blocked", _has("blocked")),
                ("working", _has("working")))
 
 
+# The working mark's default is these four frames, one a second (byobu's
+# status-interval), from the epoch's seconds: an empty circle filling, never
+# full, so as not to look like done's ◉. Any other value is shown as it is,
+# still, which is also how to turn the spinning off.
+SPIN = "○◔◑◕"
+
+
+def _spin_format():
+    out = SPIN[-1]
+    for i in range(len(SPIN) - 2, -1, -1):
+        out = "#{?#{==:#{e|m:%%s,%d},%d},%s,%s}" % (len(SPIN), i, SPIN[i], out)
+    return "#{?#{==:#{@byobu_mark_working},%s},%s,#{@byobu_mark_working}}" % (SPIN, out)
+
+
 def _mark_format():
     out = "#{@byobu_mark_idle}"
     for name, cond in reversed(_CONDITIONS):
-        out = "#{?%s,#{@byobu_mark_%s},%s}" % (cond, name, out)
+        mark = _spin_format() if name == "working" else "#{@byobu_mark_%s}" % name
+        out = "#{?%s,%s,%s}" % (cond, mark, out)
     return out
 
 
@@ -106,7 +121,7 @@ STATUS_FORMAT = ("#{E:@byobu_window_style}#I:#{?window_zoomed_flag,#[italics],}#
 # setup()'s hooks; an index of their own, so they don't replace anyone's
 HOOK_INDEX = 86
 SEEN_HOOKS = ("session-window-changed", "client-session-changed", "after-select-pane")
-SETUP_VERSION = "3"
+SETUP_VERSION = "4"
 
 
 def tmux(*args):

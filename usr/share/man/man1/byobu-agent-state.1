@@ -69,7 +69,7 @@ new output since you last looked (tmux's \fBmonitor-activity\fP). Bold. A window
 no output for \fBmonitor-silence\fP seconds (off unless you turn it on).
 .TP
 \fB\[u25D4]\fP
-an agent is \fBworking\fP.
+an agent is \fBworking\fP. The mark turns, a frame a second, as an empty circle filling: \fB\[u25CB]\fP \fB\[u25D4]\fP \fB\[u25D1]\fP \fB\[u25D5]\fP, and round again (never full, so as not to look like done's \fB\[u25C9]\fP).
 .TP
 \fB\-\fP
 nothing to report: an \fBidle\fP agent, or a quiet window.
@@ -88,9 +88,11 @@ Each mark is a tmux option, which you can set to any other character in \fI$BYOB
   set -g @byobu_mark_done '\[u25C9]'
   set -g @byobu_mark_activity '@'
   set -g @byobu_mark_silence '~'
-  set -g @byobu_mark_working '\[u25D4]'
+  set -g @byobu_mark_working '\[u25CB]\[u25D4]\[u25D1]\[u25D5]'
   set -g @byobu_mark_idle '\-'
 .fi
+.PP
+The working mark's default is its four frames, which it steps through; set it to a single character of your own (\fB\[u25D4]\fP, say) and it stands still. Its frames come from the clock, in tmux's own format, so the spinning costs no process and no timer: tmux redraws byobu's status line every second anyway. Over a slow link, note that a status line that changes every second is sent every second while an agent works.
 .PP
 Characters that some terminals draw two cells wide, such as emoji, will shift the rest of the status line in those terminals; a character missing from your terminal's font shows as a box or a question mark.
 .PP

@@ -1561,7 +1561,20 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	assert_eq "agent-state: a bell: !" "$(_opt t:2 '#{E:@byobu_window_mark}')" "!"
 	_p3=$(_t display -p -t t:2 '#{pane_id}')
 	_as "$_p3" working
-	assert_eq "agent-state: a bell in an agent's window: its state, ◔" "$(_opt t:2 '#{E:@byobu_window_mark}')" "◔"
+	assert_true "agent-state: a bell in an agent's window: its state, working (spinning)" \
+		"case \"\$(_opt t:2 '#{E:@byobu_window_mark}')\" in ○|◔|◑|◕) true;; *) false;; esac"
+	# (frames counted, not characters: in the C locale they are bytes)
+	_spun="" _n=0
+	for _i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do
+		_m=$(_opt t:2 '#{E:@byobu_window_mark}')
+		case "$_spun" in *"|$_m|"*) ;; *) _spun="$_spun|$_m|" _n=$((_n + 1)) ;; esac
+		[ $_n -ge 2 ] && break
+		sleep 0.2
+	done
+	assert_true "agent-state: the working mark moves, a frame a second" "[ $_n -ge 2 ]"
+	_t set -g @byobu_mark_working W
+	assert_eq "agent-state: a working mark of your own stands still" "$(_opt t:2 '#{E:@byobu_window_mark}')" "W"
+	_t set -g @byobu_mark_working ○◔◑◕
 	_as "$_p3" done
 	assert_eq "agent-state: ... and a done agent's bell leaves it ◉" "$(_opt t:2 '#{E:@byobu_window_mark}')" "◉"
 	_as "$_p3" clear
@@ -1597,7 +1610,7 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	_t kill-server
 	unset TMUX
 	unset -f _t _as _hook _opt
-	unset _sock _p0 _p1 _p2 _p3 _i
+	unset _sock _p0 _p1 _p2 _p3 _i _m _n _spun
 fi
 unset -f _ccrun _cchooks
 fi

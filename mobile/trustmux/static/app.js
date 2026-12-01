@@ -733,6 +733,23 @@ const ALERT_MARKS = {
   blocked: '?', bell: '!', failed: '\u2717', done: '\u25c9',
   activity: '@', silence: '~', working: '\u25d4', idle: '-',
 };
+// A working agent's mark spins as it does in byobu's window list: an empty
+// circle filling, a frame a second, on the server's clock so it keeps step
+// with the desktop. It turns here, in the page: nothing more on the wire.
+const SPIN = ['\u25cb', '\u25d4', '\u25d1', '\u25d5'];
+
+function spinFrame() {
+  return SPIN[Math.floor((Date.now() + _serverOffset) / 1000) % SPIN.length];
+}
+
+setInterval(() => {
+  if (document.hidden) return;
+  const marks = document.querySelectorAll('.ctx-mark.ctx-spin');
+  if (!marks.length) return;
+  const f = spinFrame();
+  marks.forEach(m => { if (m.textContent !== f) m.textContent = f; });
+}, 250);
+
 // What needs you: these are counted on the chip and the app's badge
 const NEEDS_YOU = new Set(['blocked', 'failed']);
 
@@ -3017,8 +3034,8 @@ function _ctxAddRow(label, isCurrent, onClick, alert, note) {
   // The mark goes right after the name, as in byobu's window list
   if (alert) {
     const mark = document.createElement('span');
-    mark.className = 'ctx-mark';
-    mark.textContent = ALERT_MARKS[alert];
+    mark.className = 'ctx-mark' + (alert === 'working' ? ' ctx-spin' : '');
+    mark.textContent = alert === 'working' ? spinFrame() : ALERT_MARKS[alert];
     btn.appendChild(mark);
     btn.classList.add('ctx-alert-' + alert);
   }
