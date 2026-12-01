@@ -51,10 +51,10 @@ Each window in byobu's window list is shown as its number, its name and one mark
 The mark is for the most urgent thing in the window; the first of these that applies:
 .TP
 \fB?\fP
-an agent in the window is \fBblocked\fP, waiting for you; or a bell rang in a window that holds an agent (an agent that rings the bell wants you). The window is drawn in the bell's style: bold, in byobu's accent colour.
+an agent in the window is \fBblocked\fP, waiting for you. Bold.
 .TP
 \fB!\fP
-a bell rang in the window (tmux's \fBmonitor-bell\fP). Also drawn in the accent colour.
+a bell rang in the window (tmux's \fBmonitor-bell\fP). Bold. A window that holds an agent does not count the bell: an agent rings it when it wants you or has finished, which its state already shows (and says more about). So Claude Code's own terminal bell (its \fBpreferredNotifChannel\fP setting) changes nothing in an agent's window; it still marks a window whose agent doesn't report its state.
 .TP
 \fB\[u2717]\fP
 an agent \fBfailed\fP. Bold.
@@ -74,7 +74,7 @@ an agent is \fBworking\fP.
 \fB\-\fP
 nothing to report: an \fBidle\fP agent, or a quiet window.
 .PP
-A window with a zoomed pane has its name in \fIitalics\fP. The current window is drawn in reverse video, as always.
+A window with a zoomed pane has its name in \fIitalics\fP. The current window is drawn in reverse video, as always, and is the only one drawn that way: the others that need a look are bold, with no change of colour, so that it is always clear which window you are in. The current window shows its mark, but never in bold.
 .PP
 This replaces tmux's own window flags, which it covers: \fB*\fP (the current window, already shown in reverse video), \fB\-\fP (the last window), \fB#\fP (activity, now \fB@\fP), \fB!\fP (bell, unchanged), \fB~\fP (silence, unchanged), \fBZ\fP (zoomed, now italics) and \fBM\fP (the marked pane, whose border tmux already highlights).
 

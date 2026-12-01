@@ -612,11 +612,20 @@ def tmux_alerts_mark_windows_as_byobu_does(ui, p0, p1):
         wait_until(lambda: row.locator(".ctx-mark").inner_text() == "!", "the bell window to show !")
         if "ctx-alert-bell" not in (row.get_attribute("class") or ""):
             raise AssertionError("a bell window's row should take the bell style")
+        # bold, as on the desktop, and no background: only the current row
+        # stands out that way
+        look = row.evaluate("e => { const c = getComputedStyle(e);"
+                            " return [c.fontWeight, c.backgroundColor]; }")
+        plain = ui.locator("#ctx-list .ctx-btn", has_text="0:").first.evaluate(
+            "e => getComputedStyle(e).backgroundColor")
+        if look != ["700", plain]:
+            raise AssertionError(f"a bell window's row looks {look!r}, expected bold on {plain!r}")
         close_picker(ui)
-        # A bell in an agent's window is a question for you, as on the desktop
+        # In an agent's window, the agent's state says more than its bell
         set_agent(tmux_fmt("e2e:6", "#{pane_id}"), "working")
         row = picker_row(ui, "window", "6:ring")
-        wait_until(lambda: row.locator(".ctx-mark").inner_text() == "?", "the agent's bell window to show ?")
+        wait_until(lambda: row.locator(".ctx-mark").inner_text() == "\u25d4",
+                   "the agent's bell window to show its state, \u25d4")
         close_picker(ui)
         # ... but the chip counts only blocked and failed agents
         wait_text(ui, "#agent-chip", None)

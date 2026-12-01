@@ -1512,8 +1512,8 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	_hook "$_p1" '{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"make test"}}'
 	assert_eq "agent-state: a permission request blocks it, saying what" \
 		"$(_opt "$_p1" '#{@agent_state}|#{@agent_detail}')" "blocked|approve Bash: make test"
-	assert_eq "agent-state: a blocked window: ? in the bell's style" \
-		"$(_opt t:1 '#{E:window-status-current-format}')" "#[$(_t show -gwv window-status-bell-style)]1:one?"
+	assert_eq "agent-state: a blocked window: ? in the activity style (bold)" \
+		"$(_opt t:1 '#{E:window-status-current-format}')" "#[$(_t show -gwv window-status-activity-style)]1:one?"
 	_hook "$_p1" '{"hook_event_name":"Notification","notification_type":"idle_prompt","message":"waiting"}'
 	assert_eq "agent-state: an idle_prompt notification changes nothing" \
 		"$(_opt "$_p1" '#{@agent_state}')" "blocked"
@@ -1546,9 +1546,11 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	while [ "$(_opt "$_p1" '#{@agent_state}')" != idle ] && [ $_i -lt 50 ]; do sleep 0.1; _i=$((_i + 1)); done
 	assert_eq "agent-state: showing the window marks a done pane seen" "$(_opt "$_p1" '#{@agent_state}')" "idle"
 	assert_eq "agent-state: ... but leaves a blocked one" "$(_opt "$_p2" '#{@agent_state}')" "blocked"
+	assert_eq "agent-state: the current window takes no alert style, only its mark" \
+		"$(_opt t:1 '#{E:window-status-current-format}')" "1:one?"
 
 	# tmux's own alerts, in a window with no agent (yet): activity, then a
-	# bell, then an agent there makes the bell a question
+	# bell, which an agent there (reporting its own state) overrides
 	_t send-keys -t t:2 'echo hello' Enter
 	_i=0
 	while [ "$(_opt t:2 '#{E:@byobu_window_mark}')" != @ ] && [ $_i -lt 50 ]; do sleep 0.1; _i=$((_i + 1)); done
@@ -1559,7 +1561,9 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	assert_eq "agent-state: a bell: !" "$(_opt t:2 '#{E:@byobu_window_mark}')" "!"
 	_p3=$(_t display -p -t t:2 '#{pane_id}')
 	_as "$_p3" working
-	assert_eq "agent-state: a bell in an agent's window: ?" "$(_opt t:2 '#{E:@byobu_window_mark}')" "?"
+	assert_eq "agent-state: a bell in an agent's window: its state, ◔" "$(_opt t:2 '#{E:@byobu_window_mark}')" "◔"
+	_as "$_p3" done
+	assert_eq "agent-state: ... and a done agent's bell leaves it ◉" "$(_opt t:2 '#{E:@byobu_window_mark}')" "◉"
 	_as "$_p3" clear
 
 	# Finished in front of someone (a terminal shows the window): seen

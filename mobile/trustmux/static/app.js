@@ -743,11 +743,13 @@ function paneAlert(p) {
 function windowAlert(w) {
   const states = new Set(livePanesInWindow(w).map(paneAlert).filter(Boolean));
   const agent = states.size > 0;
-  if (states.has('blocked') || (w.bell && agent)) return 'blocked';
-  if (w.bell) return 'bell';
+  // Where an agent reports its state, the state says more than tmux's
+  // alerts: an agent rings the bell when it wants you or is finished (which
+  // its state shows already), and it prints all the time
+  if (states.has('blocked')) return 'blocked';
+  if (w.bell && !agent) return 'bell';
   if (states.has('failed')) return 'failed';
   if (states.has('done')) return 'done';
-  // An agent's window doesn't count activity: an agent prints all the time
   if (w.activity && !agent) return 'activity';
   if (w.silence) return 'silence';
   if (states.has('working')) return 'working';

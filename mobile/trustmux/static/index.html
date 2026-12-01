@@ -398,13 +398,11 @@
       display: block; font-size: 11px; opacity: 0.8; margin-top: 2px;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    /* needs you: the bell's look in byobu, bold on the accent */
-    .ctx-btn.ctx-alert-blocked, .ctx-btn.ctx-alert-bell {
-      font-weight: bold;
-      background: color-mix(in srgb, var(--accent) 22%, transparent);
-    }
-    .ctx-btn.ctx-alert-failed, .ctx-btn.ctx-alert-done,
-    .ctx-btn.ctx-alert-activity { font-weight: bold; }
+    /* news: bold, as in byobu's window list; no background, so the
+       current row stays the only one that stands out that way */
+    .ctx-btn.ctx-alert-blocked:not(.ctx-current), .ctx-btn.ctx-alert-bell:not(.ctx-current),
+    .ctx-btn.ctx-alert-failed:not(.ctx-current), .ctx-btn.ctx-alert-done:not(.ctx-current),
+    .ctx-btn.ctx-alert-activity:not(.ctx-current) { font-weight: bold; }
     .ctx-btn.ctx-zoomed { font-style: italic; }
 
     /* ── output area ── */

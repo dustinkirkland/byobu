@@ -51,7 +51,7 @@ TMUX_DEFAULT_FORMAT = "#I:#W#{?window_flags,#{window_flags}, }"
 
 # Each window's mark, most urgent first; each one is an option of its own,
 # which setup() sets only where it is unset, so a tmux.conf can pick others
-MARKS = (("blocked", "?"),        # an agent needs you (or rang the bell)
+MARKS = (("blocked", "?"),        # an agent needs you
          ("bell", "!"),           # something rang the bell
          ("failed", "✗"),         # an agent stopped on an error
          ("done", "◉"),           # an agent finished, not yet seen
@@ -69,12 +69,19 @@ def _has(state):
     return "#{m:*%s*,%s}" % (state, _STATES)
 
 
-_BLOCKED = "#{||:%s,#{&&:#{window_bell_flag},%s}}" % (_has("blocked"), _AGENT)
-_CONDITIONS = (("blocked", _BLOCKED),
-               ("bell", "#{window_bell_flag}"),
+def _unless_agent(flag):
+    """A tmux alert flag, in a window without an agent: where an agent
+    reports its state, the state says more (an agent rings the bell when it
+    wants you, or is finished, which its state already shows; and it prints
+    all the time)."""
+    return "#{&&:#{%s},#{?%s,0,1}}" % (flag, _AGENT)
+
+
+_CONDITIONS = (("blocked", _has("blocked")),
+               ("bell", _unless_agent("window_bell_flag")),
                ("failed", _has("failed")),
                ("done", _has("done")),
-               ("activity", "#{&&:#{window_activity_flag},#{?%s,0,1}}" % _AGENT),
+               ("activity", _unless_agent("window_activity_flag")),
                ("silence", "#{window_silence_flag}"),
                ("working", _has("working")))
 
@@ -87,18 +94,19 @@ def _mark_format():
 
 
 WINDOW_MARK = _mark_format()
-# A window an agent needs takes the bell's style, and one with news from an
-# agent the activity style, as tmux styles its own alerts
-WINDOW_STYLE = ("#{?%s,#[#{window-status-bell-style}],"
-                "#{?#{||:%s,%s},#[#{window-status-activity-style}],}}"
-                % (_BLOCKED, _has("failed"), _has("done")))
+# A window with news from an agent (blocked, failed or done) takes the
+# activity style (bold), as tmux styles its own alerts; never the current
+# window, which reverse video alone marks
+WINDOW_STYLE = ("#{?#{&&:#{?window_active,0,1},#{||:%s,#{||:%s,%s}}},"
+                "#[#{window-status-activity-style}],}"
+                % (_has("blocked"), _has("failed"), _has("done")))
 STATUS_FORMAT = ("#{E:@byobu_window_style}#I:#{?window_zoomed_flag,#[italics],}#W"
                  "#{?window_zoomed_flag,#[noitalics],}#{E:@byobu_window_mark}")
 
 # setup()'s hooks; an index of their own, so they don't replace anyone's
 HOOK_INDEX = 86
 SEEN_HOOKS = ("session-window-changed", "client-session-changed", "after-select-pane")
-SETUP_VERSION = "2"
+SETUP_VERSION = "3"
 
 
 def tmux(*args):

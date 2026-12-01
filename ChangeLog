@@ -20,9 +20,10 @@ byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
 
   * tmux: the window list now says, in one character after each window's
     name, the most urgent thing happening in it: ? a coding agent is
-    waiting for you (or a bell rang in an agent's window), ! a bell,
-    ✗ an agent failed, ◉ an agent finished, @ new output, ~ silence,
-    ◔ an agent is working, - nothing to report. A zoomed window's name
+    waiting for you, ! a bell, ✗ an agent failed, ◉ an agent finished,
+    @ new output, ~ silence, ◔ an agent is working, - nothing to report.
+    Windows with news are bold; only the current window is in reverse
+    video, so which one you are in stays clear. A zoomed window's name
     is in italics. This replaces tmux's flags: * (the current window is
     already in reverse video), - (last window), # (now @), Z (now
     italics) and M. Each mark is a tmux option you can change
@@ -32,7 +33,9 @@ byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
     panes are doing -- working, blocked waiting for you, failed, done or
     idle -- for the window list above. Looking at a window marks its done
     and failed agents seen. A window holding an agent no longer counts
-    activity, which an agent printing output set off all the time. The
+    activity (an agent prints all the time) or the bell (its state says
+    more, so Claude Code's own terminal bell doesn't turn a finished
+    agent's ◉ into a ? a minute later). The
     state lives in the pane's tmux user options (@agent, @agent_state,
     @agent_since, @agent_detail), so any format, script or tool can read
     it; byobu-agent-state --next goes to the pane that has needed you
@@ -48,9 +51,9 @@ byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
     has waited longest, and the app's icon carries the same count. Opening
     a done or failed agent's pane on the phone marks it seen, as looking at
     its window in a terminal does
-  * tmux: a window that rang the bell now stands out in the accent colour,
-    instead of tmux's reverse video, which looked just like the current
-    window
+  * tmux: a window that rang the bell is now bold, instead of tmux's
+    reverse video, which looked just like the current window; the current
+    window is the only one in reverse video
 
 byobu (7.24) 2026-11-18  Dustin Kirkland <kirkland@ubuntu.com>
 
