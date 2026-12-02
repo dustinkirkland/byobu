@@ -1509,7 +1509,10 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	_hook "$_p1" '{"hook_event_name":"UserPromptSubmit","prompt":"hi"}'
 	assert_eq "agent-state: a prompt makes it working" "$(_opt "$_p1" '#{@agent_state}')" "working"
 	assert_true "agent-state: since is a time" "[ \"\$(_opt '$_p1' '#{@agent_since}')\" -gt 1700000000 ]"
-	_hook "$_p1" '{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"make test"}}'
+	_hook "$_p1" '{"hook_event_name":"PermissionRequest","permission_mode":"auto","tool_name":"Bash","tool_input":{"command":"ls"}}'
+	assert_eq "agent-state: in auto mode a permission request leaves it working" \
+		"$(_opt "$_p1" '#{@agent_state}|#{@agent_detail}')" "working|"
+	_hook "$_p1" '{"hook_event_name":"PermissionRequest","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"make test"}}'
 	assert_eq "agent-state: a permission request blocks it, saying what" \
 		"$(_opt "$_p1" '#{@agent_state}|#{@agent_detail}')" "blocked|approve Bash: make test"
 	assert_eq "agent-state: a blocked window: ? in the activity style (bold)" \

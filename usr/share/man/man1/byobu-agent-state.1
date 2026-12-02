@@ -128,7 +128,7 @@ idle (and the pane's agent is "claude").
 working.
 .TP
 \fBPermissionRequest\fP
-blocked, with the tool and what it would run, edit or fetch as the detail.
+blocked, with the tool and what it would run, edit or fetch as the detail. In auto mode (and the other modes that don't ask), Claude Code sends this for every such tool, before deciding whether to ask at all, and nearly always doesn't: it stays working, and the \fBpermission_prompt\fP notification below blocks it if you are asked after all.
 .TP
 \fBNotification\fP
 blocked, for a permission prompt, a question or a form; other notifications change nothing.

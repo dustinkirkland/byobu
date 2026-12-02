@@ -317,6 +317,12 @@ def claude_hook(event):
                 "PostToolUseFailure", "PostToolBatch"):
         return ("working", "" if name == "UserPromptSubmit" else None, "claude")
     if name == "PermissionRequest":
+        # In auto mode this comes for every tool that would need asking,
+        # before the classifier decides, and nearly always nobody is asked:
+        # still working. When someone is, the permission_prompt Notification
+        # comes too (a few seconds in), and that blocks it.
+        if event.get("permission_mode") in ("auto", "bypassPermissions", "dontAsk"):
+            return ("working", None, "claude")
         tool = event.get("tool_name", "")
         inp = event.get("tool_input") or {}
         what = inp.get("command") or inp.get("file_path") or inp.get("url") or ""
