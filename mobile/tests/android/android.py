@@ -375,10 +375,12 @@ def long_press_word(cdp, dev, prefix, dx=None):
     return s
 
 
-def drag_handle(cdp, dev, which, lines, ms=700):
+def drag_handle(cdp, dev, which, lines, ms=700, settle=10):
     """Drag the start or end selection handle by `lines` text lines, at a
     steady finger pace. Chrome draws the end handle's bulb below and to the
-    right of the selection end, the start handle's below and to the left."""
+    right of the selection end, the start handle's below and to the left.
+    `settle`: seconds the selection may take to settle after the finger
+    lifts."""
     s = cdp.js(SEL_INFO)
     if which == "end":
         px, py = dev.screen(s["end"][0], s["end"][2])
@@ -398,7 +400,8 @@ def drag_handle(cdp, dev, which, lines, ms=700):
     # finger is up, then the selection and any edge scrolling settle.
     dev.touch_script(steps)
     return wait_stable(lambda: [cdp.js(SEL_INFO), cdp.js(SCROLL_TOP)],
-                       "the selection to settle after the drag", quiet=0.5)[0]
+                       "the selection to settle after the drag", quiet=0.5,
+                       timeout=settle)[0]
 
 
 def dismiss_selection(cdp, dev):
@@ -504,6 +507,8 @@ PHONE_STALL = os.environ.get("PHONE_STALL_GO")   # see in_container.sh, tests/st
 # A busy phone: once the dragged end first leaves the pressed line, block
 # the page long enough for the finger to finish the drag, so Chrome sends
 # the page the rest of the drag all at once afterwards.
+# How long a busy_phone_* scenario blocks the page, mid-drag (STALL_JS)
+STALL_S = 4
 STALL_JS = """line => {
   const onLine = n => {
     const el = n && (n.nodeType === 3 ? n.parentElement : n);
@@ -514,7 +519,7 @@ STALL_JS = """line => {
     const s = getSelection();
     if (onLine(s.anchorNode) && onLine(s.focusNode)) return;
     document.removeEventListener('selectionchange', h);
-    setTimeout(() => { const t = performance.now(); while (performance.now() - t < 4000); }, 0);
+    setTimeout(() => { const t = performance.now(); while (performance.now() - t < %d); }, 0);
   };
   document.addEventListener('selectionchange', h);
 }"""
@@ -545,9 +550,17 @@ class Ctx:
         if not s:
             raise AssertionError(f"long press on {line.strip()} selected nothing")
         if stall:
-            self.cdp.js(f"({STALL_JS})({json.dumps(line)})")
+            self.cdp.js(f"({STALL_JS % (STALL_S * 1000)})({json.dumps(line)})")
         s0 = s["scrollTop"]
-        s2 = drag_handle(self.cdp, self.dev, which, lines, ms=ms)
+        # A stalled page owes Chrome its last moves until the stall ends,
+        # and a busy machine can hold it well past that: in rc5's run the
+        # last move came 14s after the one before (4s with the machine to
+        # itself), the selection ending up just the same, but past the 10s
+        # wait. The stall is the test's own; the wait allows for it, and
+        # for a loaded machine on top, generously: it only ever costs time
+        # in a run that is failing anyway.
+        s2 = drag_handle(self.cdp, self.dev, which, lines, ms=ms,
+                         settle=30 if stall else 10)
         if not s2:
             raise AssertionError("the selection disappeared during the drag")
         return sel_lines(s2["text"]), s2["scrollTop"] - s0
