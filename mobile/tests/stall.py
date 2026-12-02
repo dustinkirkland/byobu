@@ -93,16 +93,25 @@ def paused():
 # PHONE_STALL: the emulator runs as root and the tests don't, so
 # in_container.sh runs this as root: `stall.py PHONE PID SPEC GOFILE`.
 # Stalls run while GOFILE exists (the tests create it once calibrated and
-# remove it at the end), and the summary goes to GOFILE.done.
+# remove it at the end), and the summary goes to GOFILE.done. While
+# GOFILE.hold exists there are none (one under way is waited out first),
+# which GOFILE.held says: the tests' phone_calm().
 if __name__ == "__main__":
     import time
     kind, pid, spec, go = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
+    hold, held = go + ".hold", go + ".held"
     while not os.path.exists(go):
         time.sleep(0.2)
     s = Staller(kind, pid, spec)
     s.thread.start()
     while os.path.exists(go):
-        time.sleep(0.2)
+        if os.path.exists(hold):
+            with s.lock:
+                open(held, "w").close()
+                while os.path.exists(hold) and os.path.exists(go):
+                    time.sleep(0.05)
+                os.remove(held)
+        time.sleep(0.05)
     s.done.set()
     s.thread.join()
     with open(go + ".done", "w") as f:

@@ -20,6 +20,7 @@ long a press is held, a drag's pace) or for letting the pane print.
 Before changing these tests, run them under load:
 ANDROID_CPUS=2 REPEAT=10 mobile/tests/android/run.sh, with no failures.
 """
+import contextlib
 import json
 import os
 import subprocess
@@ -504,6 +505,26 @@ SEL_LOG = """(() => { if (window.__selHooked) return 0; window.__selHooked = 1;
 SELLOG = os.environ.get("SELLOG") != "0"
 PHONE_STALL = os.environ.get("PHONE_STALL_GO")   # see in_container.sh, tests/stall.py
 
+
+@contextlib.contextmanager
+def phone_calm():
+    """No PHONE_STALL stalls in here (one under way is waited out first).
+
+    For a gesture's start, when a stall can only spoil what the test sets
+    up: a phone frozen between a finger landing and its first move sees a
+    finger held still, and makes a pan a long press, as a real one would."""
+    if not PHONE_STALL:
+        yield
+        return
+    hold, held = PHONE_STALL + ".hold", PHONE_STALL + ".held"
+    open(hold, "w").close()
+    try:
+        wait_until(lambda: os.path.exists(held), "the phone staller to hold off", timeout=10)
+        yield
+    finally:
+        os.remove(hold)
+        wait_until(lambda: not os.path.exists(held), "the phone staller to carry on", timeout=10)
+
 # A busy phone: once the dragged end first leaves the pressed line, block
 # the page long enough for the finger to finish the drag, so Chrome sends
 # the page the rest of the drag all at once afterwards.
@@ -785,12 +806,17 @@ def held_finger_holds_still(ctx, lines):
     mid = (box[3] - box[1]) * 0.5
     with Printer():
         down0, up0 = ctx.cdp.js("window.__t.down"), ctx.dev.lifts()
-        ctx.dev.touch_script([("down", x, y), ("sleep", 0.1)]
-                             + [("move", x, y + dy * i // n) for i in range(1, n + 1)])
         try:
-            wait_until(lambda: ctx.cdp.js("window.__t.down") > down0
-                       and abs(ctx.cdp.js("window.__t.y") - final_y) < 2,
-                       "the pan to reach its final point", timeout=20)
+            # The pan itself, calm (PHONE_STALL): a stall before the first
+            # moves made it a long press (selecting a word, the touch
+            # cancelled), and the finger never got to scroll at all. The
+            # stalls carry on while it is held, which is what's tested.
+            with phone_calm():
+                ctx.dev.touch_script([("down", x, y), ("sleep", 0.1)]
+                                     + [("move", x, y + dy * i // n) for i in range(1, n + 1)])
+                wait_until(lambda: ctx.cdp.js("window.__t.down") > down0
+                           and abs(ctx.cdp.js("window.__t.y") - final_y) < 2,
+                           "the pan to reach its final point", timeout=20)
             wait_stable(lambda: ctx.cdp.js(SCROLL_TOP), "the pan to settle")
             # From where #output was when the finger landed: until then it
             # follows the printer down.
@@ -978,6 +1004,23 @@ def terminal_mode_drag_end_down_and_off_the_right_edge(ctx):
         restore_pane()
 
 
+def android_windows():
+    """What Android shows, on top first, and what has the focus: a failing
+    touch that the page never saw went to one of these (a system dialog
+    such as "isn't responding" after a cold boot, a popup, the keyboard)."""
+    out = adb("shell", "dumpsys window windows", check=False) or ""
+    shown, name = [], None
+    for line in out.splitlines():
+        line = line.strip()
+        if line.startswith("Window #"):
+            name = line
+        elif name and ("isVisible=true" in line or "mViewVisibility=0x0 " in line):
+            if name not in shown:
+                shown.append(name)
+    focus = [l.strip() for l in out.splitlines() if "mCurrentFocus" in l or "mFocusedApp" in l]
+    return (shown or ["(none listed)"]) + focus[:2]
+
+
 def main(filters):
     chosen = [s for s in SCENARIOS if not filters or any(f in s.__name__ for f in filters)]
     # REPEAT=N runs the chosen scenarios N times over, for flaky behavior.
@@ -1009,6 +1052,7 @@ def main(filters):
             print(f"FAIL  {s.__name__}: {e}", flush=True)
             if SELLOG:
                 print("  selection log:", *cdp.js("window.__selLog.slice(-45)"), sep="\n    ", flush=True)
+            print("  windows:", *android_windows(), sep="\n    ", flush=True)
             if not isinstance(e, AssertionError):
                 traceback.print_exc()
         dev.shot(s.__name__)
