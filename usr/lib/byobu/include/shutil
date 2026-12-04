@@ -21,6 +21,29 @@
 #    along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 # Define colors
+screen_color_map() {
+	case "$1" in
+		"k") _RET="0;" ;;
+		"r") _RET="1;" ;;
+		"g") _RET="2;" ;;
+		"y") _RET="3;" ;;
+		"b") _RET="4;" ;;
+		"m") _RET="5;" ;;
+		"c") _RET="6;" ;;
+		"w") _RET="7;" ;;
+		"d") _RET="8;" ;;
+		"K") _RET="9;" ;;
+		"R") _RET="10;" ;;
+		"G") _RET="11;" ;;
+		"Y") _RET="12;" ;;
+		"B") _RET="13;" ;;
+		"M") _RET="14;" ;;
+		"C") _RET="15;" ;;
+		"W") _RET="16;" ;;
+		*) _RET="$1;" ;;
+	esac
+}
+
 color_screen() {
 	ESC="\005"
 	case "$1" in
@@ -36,10 +59,14 @@ color_screen() {
 			local attr fg bg
 			case $# in
 				2)
-					attr= ; fg=$1 ; bg=$2
+					attr=
+					screen_color_map "$1"; fg="$_RET"
+					screen_color_map "$2"; bg="$_RET"
 				;;
 				3)
-					attr=$1 ; fg=$2 ; bg=$3
+					attr=$1
+					screen_color_map "$2"; fg="$_RET"
+					screen_color_map "$3"; bg="$_RET"
 				;;
 			esac
 			if [ "$MONOCHROME" = "1" ]; then
