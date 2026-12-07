@@ -339,6 +339,24 @@ and
 act only on a daemon that this instance itself started, determined from its own
 admin socket and pid file rather than from who holds a port, so the isolation
 holds even when the scratch daemon shares a port with the real one.
+.SH TMUX OPTIONS
+.TP
+.B @trustmux\-hide\-panes
+A tmux format, expanded for each pane. Panes where it expands to anything
+other than empty or
+.B 0
+are left out of the phone's pane list, so swiping and the pane picker skip
+them. Unset, nothing is hidden. Set it in
+.IR ~/.tmux.conf ;
+for example, to hide the tmux\-sidetabs sidebar:
+.IP
+.EX
+set \-g @trustmux\-hide\-panes '#{@is_sidetab}'
+.EE
+.IP
+Needs tmux 2.9 or later (the
+.B E:
+format modifier); older tmux ignores it.
 .SH FILES
 Files live in the XDG base directories, with one subdirectory per instance:
 .I $XDG_CONFIG_HOME

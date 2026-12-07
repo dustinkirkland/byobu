@@ -120,6 +120,27 @@ Code, `byobu-enable-agent-hooks` sets that up. See
 `man byobu-agent-state` for the details, and how to change the marks:
 marks you set in tmux (`set -g @byobu_mark_blocked ...`) show here too.
 
+### Hiding panes
+
+Some panes are not worth a phone screen: a sidebar, a clock, a log tail. Set
+`@trustmux-hide-panes` in `~/.tmux.conf` to a tmux format, and panes where it
+expands to anything other than empty or `0` drop out of the pane list, so
+swiping and the pane picker skip them. For example, to hide the
+[tmux-sidetabs](https://github.com/liberatoaguilar/tmux-sidetabs) sidebar:
+
+```tmux
+set -g @trustmux-hide-panes '#{@is_sidetab}'
+```
+
+Or mark panes one at a time with your own pane option:
+
+```tmux
+set -g @trustmux-hide-panes '#{@trustmux_hidden}'
+# then, in a pane you want hidden:  tmux set -p @trustmux_hidden 1
+```
+
+It needs tmux 2.9 or later (the `E:` format modifier); older tmux ignores it.
+
 ### A different port
 
 The daemon listens on 7432 by default. `--port` (or `$TRUSTMUX_PORT`) changes

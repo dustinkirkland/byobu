@@ -438,6 +438,13 @@ def tmux_list_windows(session_id: str, agents: dict | None = None) -> list[dict]
         })
     return windows
 
+# Panes the user asked to keep off the phone. @trustmux-hide-panes holds a
+# tmux format, expanded per pane (E:); a pane is hidden when it comes out
+# non-empty and not "0". Example, for the tmux-sidetabs sidebar:
+#   set -g @trustmux-hide-panes '#{@is_sidetab}'
+# Unset, or on a tmux too old for E:, nothing is hidden.
+_PANE_HIDDEN_FMT = "#{?#{E:@trustmux-hide-panes},1,0}"
+
 def tmux_list_panes(window_id: str, agents: dict | None = None) -> list[dict]:
     # pane_title is program-controlled (OSC 2) and may contain tabs, so it
     # goes last and the split is bounded to keep it from shifting pid/dead.
@@ -445,10 +452,10 @@ def tmux_list_panes(window_id: str, agents: dict | None = None) -> list[dict]:
     # tmux_rename_pane), which is what makes its title a name and not just
     # whatever the running program last set.
     raw = _tmux("list-panes", "-t", window_id, "-F",
-                "#{pane_id}\t#{pane_index}\t#{pane_active}\t#{pane_current_command}\t#{pane_pid}\t#{pane_dead}\t#{allow-set-title}\t#{pane_title}")
+                "#{pane_id}\t#{pane_index}\t#{pane_active}\t#{pane_current_command}\t#{pane_pid}\t#{pane_dead}\t#{allow-set-title}\t" + _PANE_HIDDEN_FMT + "\t#{pane_title}")
     panes = []
     for line in raw.splitlines():
-        parts = line.split("\t", 7)
+        parts = line.split("\t", 8)
         if len(parts) < 3:
             continue
         pane_id_str = parts[0]
@@ -461,7 +468,10 @@ def tmux_list_panes(window_id: str, agents: dict | None = None) -> list[dict]:
         pid_str = parts[4] if len(parts) > 4 else ""
         dead    = parts[5] == "1" if len(parts) > 5 else False
         named   = parts[6] == "0" if len(parts) > 6 else False
-        title   = parts[7] if len(parts) > 7 else ""
+        hidden  = parts[7] == "1" if len(parts) > 7 else False
+        title   = parts[8] if len(parts) > 8 else ""
+        if hidden:
+            continue
         if not dead and pid_str:
             cmd = _smarter_pane_name(pid_str, cmd)
         panes.append({

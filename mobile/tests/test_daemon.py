@@ -166,7 +166,7 @@ class TestTmuxListPanes(unittest.TestCase):
             return bm.tmux_list_panes('@0')
 
     def test_parses_two_panes(self):
-        out = '%0\t0\t1\tbash\t1234\t0\t0\tmain task\n%1\t1\t0\tvim\t5678\t1\t1\t\n'
+        out = '%0\t0\t1\tbash\t1234\t0\t0\t0\tmain task\n%1\t1\t0\tvim\t5678\t1\t1\t0\t\n'
         panes = self._run(out)
         self.assertEqual(len(panes), 2)
         self.assertEqual(panes[0], {
@@ -181,7 +181,7 @@ class TestTmuxListPanes(unittest.TestCase):
         })
 
     def test_agent_state_joins_its_pane(self):
-        out = '%0\t0\t1\tclaude\t1234\t0\t1\t\n%1\t1\t0\tbash\t5678\t0\t1\t\n'
+        out = '%0\t0\t1\tclaude\t1234\t0\t1\t0\t\n%1\t1\t0\tbash\t5678\t0\t1\t0\t\n'
         agent = {'agent': 'claude', 'state': 'blocked', 'since': 1700000000, 'detail': 'x'}
         with patch.object(bm, '_tmux', return_value=out):
             panes = bm.tmux_list_panes('@0', {'%0': agent})
@@ -189,28 +189,43 @@ class TestTmuxListPanes(unittest.TestCase):
         self.assertIsNone(panes[1]['agent'])
 
     def test_tab_in_title_does_not_shift_fields(self):
-        out = '%0\t0\t1\tbash\t1234\t0\t1\tfoo\tbar\n'
+        out = '%0\t0\t1\tbash\t1234\t0\t1\t0\tfoo\tbar\n'
         panes = self._run(out)
         self.assertEqual(len(panes), 1)
         self.assertEqual(panes[0]['title'], 'foo\tbar')
         self.assertFalse(panes[0]['named'])
         self.assertFalse(panes[0]['dead'])
 
+    def test_hidden_panes_are_skipped(self):
+        # @trustmux-hide-panes matched %0 (e.g. a tmux-sidetabs sidebar).
+        out = '%0\t0\t1\tbash\t1234\t0\t1\t1\t\n%1\t1\t0\tzsh\t5678\t0\t1\t0\twork\n'
+        panes = self._run(out)
+        self.assertEqual([p['id'] for p in panes], ['%1'])
+        self.assertEqual(panes[0]['title'], 'work')
+
+    def test_hide_format_is_requested(self):
+        with patch.object(bm, '_tmux', return_value='') as t:
+            bm.tmux_list_panes('@0')
+        fmt = t.call_args.args[-1]
+        self.assertIn('#{?#{E:@trustmux-hide-panes},1,0}', fmt)
+        # The title stays last, after the hidden flag.
+        self.assertTrue(fmt.endswith('\t#{?#{E:@trustmux-hide-panes},1,0}\t#{pane_title}'))
+
     def test_empty_output(self):
         self.assertEqual(self._run(''), [])
 
     def test_skips_malformed_lines(self):
-        out = 'garbage\n%0\t0\t1\tbash\t123\t0\t1\ttitle\n'
+        out = 'garbage\n%0\t0\t1\tbash\t123\t0\t1\t0\ttitle\n'
         panes = self._run(out)
         self.assertEqual(len(panes), 1)
         self.assertEqual(panes[0]['id'], '%0')
 
     def test_active_flag_parsing(self):
-        out = '%5\t0\t1\tzsh\t999\t0\t1\ttitle\n'
+        out = '%5\t0\t1\tzsh\t999\t0\t1\t0\ttitle\n'
         panes = self._run(out)
         self.assertTrue(panes[0]['active'])
 
-        out = '%5\t0\t0\tzsh\t999\t0\t1\ttitle\n'
+        out = '%5\t0\t0\tzsh\t999\t0\t1\t0\ttitle\n'
         panes = self._run(out)
         self.assertFalse(panes[0]['active'])
 
