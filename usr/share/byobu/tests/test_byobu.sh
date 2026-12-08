@@ -933,6 +933,12 @@ out=$(eval "$PROMPT_COMMAND")
 want=$(printf '\033]133;D;0\a\033]133;A\a')
 assert_eq "osc133 bash: exit code 0 captured correctly too" "$out" "$want"
 
+# ... and passes the command's status on: byobu's own prompt shows $? after
+# PROMPT_COMMAND runs, and showed 0 for a failed command
+(exit 3)
+eval "$PROMPT_COMMAND" >/dev/null
+assert_eq "osc133 bash: the command's exit status survives the hook, for the prompt" "$?" "3"
+
 # PS0 holds a deferred command substitution, not a literal unexpanded
 # ${...} (the exact class of bug this would have caught: using \${x}
 # instead of \$(x) silently never fires). ${PS0@P} applies real

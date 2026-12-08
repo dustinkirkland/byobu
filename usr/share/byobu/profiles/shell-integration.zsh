@@ -81,6 +81,10 @@ __byobu_osc133_precmd() {
 	# is single-byte and OSC-spec-legal; using it uniformly here too.
 	printf '\033]133;D;%d\a' "$_exit"
 	printf '\033]133;A\a'
+	# Hand the command's status on: whatever runs next (the rest of
+	# PROMPT_COMMAND, a prompt showing $?, as byobu's own does) must see the
+	# command's, not ours
+	return "$_exit"
 }
 
 __byobu_osc133_preexec() {

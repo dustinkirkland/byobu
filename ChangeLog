@@ -53,6 +53,9 @@ byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
     is cleared when its window is next shown; and a turn you
     interrupted, which ends without Claude's Stop, settles to idle once
     Claude has been idle a minute
+  * shell integration: byobu's prompt shows a failed command's exit
+    status again: the integration's prompt hook returned its own 0, which
+    the prompt then showed (--> [0] after false)
   * shell integration: your commands report what they are doing as
     coding agents do, for byobu's window list and the phone: the turning
     mark while one runs, then ◉ done, or ✗ failed on a non-zero exit,
