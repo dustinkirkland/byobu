@@ -213,7 +213,7 @@
     select:disabled { opacity: 0.4; cursor: default; }
 
     /* ── context menu + create + settings overlay ── */
-    #ctx-overlay, #create-overlay, #settings-overlay {
+    #ctx-overlay, #create-overlay, #settings-overlay, #marks-overlay {
       position: fixed; inset: 0; z-index: 200;
       background: rgba(0,0,0,0.72);
       display: flex; align-items: center; justify-content: center;
@@ -257,6 +257,15 @@
     /* ── display settings popup (gear in header) ── */
     /* three sections stack tall on small phones, so the box scrolls */
     #settings-overlay #ctx-box { max-height: 82vh; overflow-y: auto; }
+
+    /* ── the marks' legend (app.js showMarksLegend) ── */
+    #marks-overlay #ctx-box { max-height: 82vh; overflow-y: auto; max-width: 340px; width: 88%; }
+    .marks-row, .marks-note {
+      display: flex; gap: 10px; align-items: baseline;
+      padding: 5px 14px; color: var(--text); font-size: 13px; font-family: var(--font);
+    }
+    .marks-note { display: block; opacity: 0.85; font-size: 12px; }
+    .marks-glyph { flex: 0 0 1.4em; text-align: center; font-weight: bold; font-size: 15px; }
     .settings-heading {
       padding: 10px 16px 2px; color: var(--text); font-size: 11px;
       letter-spacing: 0.08em; text-transform: uppercase; font-family: var(--font);
@@ -834,6 +843,7 @@
       <div id="ctx-list"></div>
       <div class="ctx-sep"></div>
       <button class="ctx-btn" id="ctx-rename-open" style="color:var(--accent)">✎  Rename current</button>
+      <button class="ctx-btn ctx-dim" id="ctx-marks-open">What the marks mean</button>
       <button class="ctx-btn ctx-dim" id="ctx-cancel">Cancel</button>
     </div>
     <div id="ctx-rename-form" style="display:none">
@@ -905,7 +915,30 @@
       <button class="icon-btn" id="settings-tts-faster" title="Faster">+</button>
     </div>
     <div class="ctx-sep"></div>
+    <button class="ctx-btn" id="settings-marks-open">What the marks mean</button>
+    <div class="ctx-sep"></div>
     <button class="ctx-btn ctx-dim" id="settings-close">Close</button>
+  </div>
+</div>
+
+<!-- ── what the marks mean (app.js showMarksLegend) ── -->
+<div id="marks-overlay" style="display:none">
+  <div id="ctx-box">
+    <p class="settings-heading">What the marks mean</p>
+    <p class="marks-note">Each session, window and pane carries one mark, as in byobu's
+      window list: the first of these that applies, most urgent first.</p>
+    <div id="marks-list"></div>
+    <div class="ctx-sep"></div>
+    <p class="marks-note"><b>? 2 need you</b> counts the agents that are blocked or failed;
+      tap it to go to the one that has waited longest, then the next. The app's
+      icon shows the same count.</p>
+    <p class="marks-note"><b>Bold</b>: news you haven't seen. <i>Italics</i>: a zoomed window.</p>
+    <p class="marks-note">Opening a done or failed agent's pane marks it seen, here and in byobu.
+      A window with an agent shows the agent's state, not its bells or output.</p>
+    <p class="marks-note">Agents report their state with byobu-agent-state; see
+      <b>man byobu-agent-state</b>.</p>
+    <div class="ctx-sep"></div>
+    <button class="ctx-btn ctx-dim" id="marks-close">Close</button>
   </div>
 </div>
 

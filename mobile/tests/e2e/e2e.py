@@ -642,6 +642,38 @@ def tmux_alerts_mark_windows_as_byobu_does(ui, p0, p1):
         sh("tmux", "kill-window", "-t", "e2e:6", check=False)
 
 
+@scenario
+def the_marks_legend_explains_every_mark(ui, p0, p1):
+    try:
+        ui.tap("#ctx-name .ctx-seg-window")
+        ui.wait_for_selector("#ctx-overlay", state="visible", timeout=3000)
+        ui.tap("#ctx-marks-open")
+        ui.wait_for_selector("#marks-overlay", state="visible", timeout=3000)
+        if ui.locator("#ctx-overlay").is_visible():
+            raise AssertionError("the picker should close as the legend opens")
+        glyphs = ui.locator("#marks-list .marks-glyph")
+        got = [glyphs.nth(i).inner_text() for i in range(glyphs.count())]
+        want = ["?", "!", "\u2717", "\u25c9", "+", "~", None, "-"]
+        if len(got) != len(want) or any(w is not None and g != w for g, w in zip(got, want)) \
+                or got[6] not in "\u25d0\u25d3\u25d1\u25d2":
+            raise AssertionError(f"the legend's marks read {got!r}")
+        ui.tap("#marks-close")
+        ui.wait_for_selector("#marks-overlay", state="hidden", timeout=3000)
+        # ... and from the settings too
+        ui.tap("#btn-settings")
+        ui.tap("#settings-marks-open")
+        ui.wait_for_selector("#marks-overlay", state="visible", timeout=3000)
+        if ui.locator("#settings-overlay").is_visible():
+            raise AssertionError("the settings should close as the legend opens")
+        ui.tap("#marks-close")
+        ui.wait_for_selector("#marks-overlay", state="hidden", timeout=3000)
+    finally:
+        for sel, close in (("#marks-overlay", "#marks-close"), ("#settings-overlay", "#settings-close")):
+            if ui.locator(sel).is_visible():
+                ui.tap(close)
+        close_picker(ui)
+
+
 # app.js's own limits on the gestures it times.
 SWIPE_MAX_MS, SWIPE_DOUBLE_MS = 500, 700
 TAP_HOLD_MS, TAP_GAP_MS = 350, 400

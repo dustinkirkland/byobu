@@ -732,7 +732,18 @@ function firstLivePaneInWindow(w) {
 const ALERTS = ['blocked', 'bell', 'failed', 'done', 'activity', 'silence', 'working', 'idle'];
 const ALERT_MARKS = {
   blocked: '?', bell: '!', failed: '\u2717', done: '\u25c9',
-  activity: '@', silence: '~', working: '\u25d0', idle: '-',
+  activity: '+', silence: '~', working: '\u25d0', idle: '-',
+};
+// What each mark means, for the legend (showMarksLegend)
+const ALERT_MEANINGS = {
+  blocked: ['blocked', 'an agent is waiting for you: a permission, a question, a choice'],
+  bell: ['bell', 'a bell rang, in a window with no agent'],
+  failed: ['failed', 'an agent stopped on an error; not yet seen'],
+  done: ['done', 'an agent finished; not yet seen'],
+  activity: ['new output', 'since you last looked, in a window with no agent'],
+  silence: ['silence', 'no output for a while (tmux monitor-silence)'],
+  working: ['working', 'an agent is busy'],
+  idle: ['idle', 'nothing to report'],
 };
 // A working agent's mark spins as it does in byobu's window list: a
 // half-filled circle turning clockwise, a frame a second, on the server's clock so it keeps step
@@ -3957,6 +3968,41 @@ function hideSettingsOverlay() {
 }
 
 document.getElementById('btn-settings').addEventListener('click', showSettingsOverlay);
+
+// ── the marks' legend: from the picker and the settings ───────────────────
+const marksOverlay = document.getElementById('marks-overlay');
+
+function showMarksLegend() {
+  const list = document.getElementById('marks-list');
+  list.textContent = '';
+  for (const a of ALERTS) {
+    const row = document.createElement('div');
+    row.className = 'marks-row';
+    const glyph = document.createElement('span');
+    glyph.className = 'marks-glyph ctx-mark' + (a === 'working' ? ' ctx-spin' : '');
+    glyph.textContent = a === 'working' ? spinFrame() : ALERT_MARKS[a];
+    const text = document.createElement('span');
+    const name = document.createElement('b');
+    name.textContent = ALERT_MEANINGS[a][0];
+    text.append(name, ': ' + ALERT_MEANINGS[a][1]);
+    row.append(glyph, text);
+    list.appendChild(row);
+  }
+  marksOverlay.style.display = 'flex';
+}
+function hideMarksLegend() {
+  marksOverlay.style.display = 'none';
+}
+document.getElementById('marks-close').addEventListener('click', hideMarksLegend);
+marksOverlay.addEventListener('click', e => { if (e.target === marksOverlay) hideMarksLegend(); });
+document.getElementById('ctx-marks-open').addEventListener('click', () => {
+  hideCtxOverlay();
+  showMarksLegend();
+});
+document.getElementById('settings-marks-open').addEventListener('click', () => {
+  hideSettingsOverlay();
+  showMarksLegend();
+});
 document.getElementById('settings-close').addEventListener('click', hideSettingsOverlay);
 document.getElementById('settings-size-down').addEventListener('click', () => stepFontSize(-1));
 document.getElementById('settings-size-up').addEventListener('click', () => stepFontSize(1));

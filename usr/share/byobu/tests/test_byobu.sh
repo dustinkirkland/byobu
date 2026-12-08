@@ -1487,7 +1487,8 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 
 	_t set -gw window-status-format 'mine #W'
 	_t set -g @byobu_mark_silence S
-	_t set -g @byobu_mark_working ○◔◑◕   # the 7.25 RCs' default
+	_t set -g @byobu_mark_working ○◔◑◕   # the 7.25 RCs' defaults
+	_t set -g @byobu_mark_activity @
 	_t set -gw window-status-current-format '#I:#W#{?window_flags,#{window_flags}, }'
 	_hook "$_p1" '{"hook_event_name":"SessionStart","source":"startup"}'
 	assert_eq "agent-state: SessionStart marks a claude pane, idle" \
@@ -1503,6 +1504,7 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	assert_eq "agent-state: ... and one already set is kept" "$(_t show -gv @byobu_mark_silence)" "S"
 	assert_eq "agent-state: ... but the RCs' old spinner becomes the new one" \
 		"$(_t show -gv @byobu_mark_working)" "◐◓◑◒"
+	assert_eq "agent-state: ... and their @ for activity becomes +" "$(_t show -gv @byobu_mark_activity)" "+"
 	assert_eq "agent-state: a quiet window's mark" "$(_opt t:3 '#{E:@byobu_window_mark}')" "-"
 	assert_eq "agent-state: an idle agent's mark, its shell's activity aside" \
 		"$(_opt t:1 '#{E:@byobu_window_mark}')" "-"
@@ -1559,8 +1561,8 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	# bell, which an agent there (reporting its own state) overrides
 	_t send-keys -t t:2 'echo hello' Enter
 	_i=0
-	while [ "$(_opt t:2 '#{E:@byobu_window_mark}')" != @ ] && [ $_i -lt 50 ]; do sleep 0.1; _i=$((_i + 1)); done
-	assert_eq "agent-state: activity: @" "$(_opt t:2 '#{E:@byobu_window_mark}')" "@"
+	while [ "$(_opt t:2 '#{E:@byobu_window_mark}')" != + ] && [ $_i -lt 50 ]; do sleep 0.1; _i=$((_i + 1)); done
+	assert_eq "agent-state: activity: +" "$(_opt t:2 '#{E:@byobu_window_mark}')" "+"
 	_t send-keys -t t:2 "printf '\\a'" Enter
 	_i=0
 	while [ "$(_opt t:2 '#{E:@byobu_window_mark}')" != ! ] && [ $_i -lt 50 ]; do sleep 0.1; _i=$((_i + 1)); done

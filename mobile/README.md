@@ -86,6 +86,39 @@ browser saves the choice for that site. It applies when screen lock is
 enabled; the separate 5-minute inactivity lock still applies, including while
 the app is in the background.
 
+### Coding agents and window marks
+
+Each session, window and pane in the picker carries one mark, the same
+one byobu's window list shows after the window's name: the first of
+these that applies, most urgent first.
+
+| Mark | Means |
+|---|---|
+| `?` | an agent is blocked, waiting for you: a permission, a question, a choice |
+| `!` | a bell rang, in a window with no agent |
+| `✗` | an agent failed (an API error, a rate limit), not yet seen |
+| `◉` | an agent is done, not yet seen |
+| `+` | new output since you last looked, in a window with no agent |
+| `~` | no output for a while (tmux's `monitor-silence`) |
+| `◐` | an agent is working; the mark turns `◐ ◓ ◑ ◒`, a step a second |
+| `-` | nothing to report |
+
+The current window's mark also follows its name at the top left. News you
+haven't seen is in bold, and a zoomed window's name is in italics. An
+agent's pane in the picker says how long and why, for example "blocked
+8m: approve Bash: make test".
+
+When agents are blocked or failed, a chip in the status bar counts them
+("? 2 need you"), and the app's icon shows the same count; tap the chip
+to go to the one that has waited longest, and again for the next.
+Opening a done or failed agent's pane marks it seen, here and in byobu.
+"What the marks mean", in the picker and in the settings, shows this list
+in the app.
+
+Agents report what they are doing with `byobu-agent-state`; for Claude
+Code, `byobu-enable-agent-hooks` sets that up. See
+`man byobu-agent-state` for the details, and how to change the marks.
+
 ### A different port
 
 The daemon listens on 7432 by default. `--port` (or `$TRUSTMUX_PORT`) changes

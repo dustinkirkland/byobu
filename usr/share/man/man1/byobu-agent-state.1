@@ -45,7 +45,7 @@ Any agent, script or long-running job can report this way. For example, a build 
 Each window in byobu's window list is shown as its number, its name and one mark, with no space between them, as in:
 .PP
 .nf
-  0:shell- 1:claude? 2:codex\[u25C9] 3:review\[u25D0] 4:build@ 5:logs!
+  0:shell- 1:claude? 2:codex\[u25C9] 3:review\[u25D0] 4:build+ 5:logs!
 .fi
 .PP
 The mark is for the most urgent thing in the window; the first of these that applies:
@@ -62,7 +62,7 @@ an agent \fBfailed\fP. Bold.
 \fB\[u25C9]\fP
 an agent is \fBdone\fP. Bold. (Later, a long command finishing while you were away will show this too.)
 .TP
-\fB@\fP
+\fB+\fP
 new output since you last looked (tmux's \fBmonitor-activity\fP). Bold. A window that holds an agent does not count activity: an agent prints output all the time, so byobu turns \fBmonitor-activity\fP off there until the last agent in the window clears.
 .TP
 \fB~\fP
@@ -76,7 +76,7 @@ nothing to report: an \fBidle\fP agent, or a quiet window.
 .PP
 A window with a zoomed pane has its name in \fIitalics\fP. The current window is drawn in reverse video, as always, and is the only one drawn that way: the others that need a look are bold, with no change of colour, so that it is always clear which window you are in. The current window shows its mark, but never in bold.
 .PP
-This replaces tmux's own window flags, which it covers: \fB*\fP (the current window, already shown in reverse video), \fB\-\fP (the last window), \fB#\fP (activity, now \fB@\fP), \fB!\fP (bell, unchanged), \fB~\fP (silence, unchanged), \fBZ\fP (zoomed, now italics) and \fBM\fP (the marked pane, whose border tmux already highlights).
+This replaces tmux's own window flags, which it covers: \fB*\fP (the current window, already shown in reverse video), \fB\-\fP (the last window), \fB#\fP (activity, now \fB+\fP), \fB!\fP (bell, unchanged), \fB~\fP (silence, unchanged), \fBZ\fP (zoomed, now italics) and \fBM\fP (the marked pane, whose border tmux already highlights).
 
 .SH CUSTOMIZING
 Each mark is a tmux option, which you can set to any other character in \fI$BYOBU_CONFIG_DIR/.tmux.conf\fP (usually \fI~/.byobu/.tmux.conf\fP):
@@ -86,7 +86,7 @@ Each mark is a tmux option, which you can set to any other character in \fI$BYOB
   set -g @byobu_mark_bell '!'
   set -g @byobu_mark_failed '\[u2717]'
   set -g @byobu_mark_done '\[u25C9]'
-  set -g @byobu_mark_activity '@'
+  set -g @byobu_mark_activity '+'
   set -g @byobu_mark_silence '~'
   set -g @byobu_mark_working '\[u25D0]\[u25D3]\[u25D1]\[u25D2]'
   set -g @byobu_mark_idle '\-'
