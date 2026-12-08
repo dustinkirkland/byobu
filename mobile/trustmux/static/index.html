@@ -163,6 +163,9 @@
     .ctx-seg-window  { flex-shrink: 2; }
     .ctx-seg-pane    { flex-shrink: 4; }
     .ctx-seg-sep { flex-shrink: 0; padding: 0 3px; opacity: 0.65; }
+    /* the window's mark, glued to its name; never shrinks away */
+    .ctx-seg.ctx-seg-mark { flex-shrink: 0; min-width: 0; padding-left: 0; padding-right: 2px; }
+    .ctx-seg.ctx-zoomed { font-style: italic; }
     #xyz-label {
       width: 44px; text-align: center; flex-shrink: 0;
       color: var(--text); font-size: 13px; letter-spacing: 0.05em;

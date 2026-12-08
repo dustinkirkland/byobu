@@ -570,6 +570,7 @@ function connect() {
       rebuildPaneTree();
       updateAgentAttention();
       markCurrentPaneSeen();
+      updateContextName();   // the window's mark
       // An open picker must track topology: without this, rows for a window
       // that just died stay tappable and navigate to a dead pane, and
       // _ctxResolveLevel's fallback never runs until the next interaction.
@@ -1031,11 +1032,21 @@ function updateContextName() {
     ctxName.textContent = 'shell';
     return;
   }
-  // session / window, plus / pane only when the window is split.
+  // session / window, plus / pane only when the window is split. The
+  // window carries its mark, as in byobu's window list (and its name is in
+  // italics while zoomed); the mark is a segment of its own, so a long name
+  // ellipsizes without cutting the mark off.
+  const win = _ctxSeg(w.name, 'ctx-seg-window', 'windows');
+  if (w.zoomed) win.classList.add('ctx-zoomed');
+  const alert = windowAlert(w);
+  const mark = _ctxSeg(alert === 'working' ? spinFrame() : ALERT_MARKS[alert],
+                       'ctx-seg-mark ctx-mark' + (alert === 'working' ? ' ctx-spin' : ''),
+                       'windows');
   ctxName.append(
     _ctxSeg(sessionLabel(s), 'ctx-seg-session', 'sessions'),
     _ctxSegSep(),
-    _ctxSeg(w.name, 'ctx-seg-window', 'windows'),
+    win,
+    mark,
   );
   if (livePanesInWindow(w).length > 1) {
     ctxName.append(_ctxSegSep(), _ctxSeg(paneDisplayName(p), 'ctx-seg-pane', 'panes'));

@@ -552,6 +552,8 @@ def agents_needing_you_are_marked_counted_and_one_tap_away(ui, p0, p1):
         set_agent(a0, "blocked", "approve Bash: make test", ago=480)
         # blocked comes first, and its mark leads the chip
         wait_text(ui, "#agent-chip", "? 2 need you")
+        # ... and the header's window name carries the window's mark
+        wait_text(ui, "#ctx-name .ctx-seg-mark", "?")
         row = picker_row(ui, "window", "0:")
         if row.locator(".ctx-mark").inner_text() != "?":
             raise AssertionError(f"window row reads {row.inner_text()!r}, expected a ? mark")
@@ -584,6 +586,7 @@ def looking_at_a_done_pane_on_the_phone_marks_it_seen(ui, p0, p1):
     a1 = tmux_fmt("e2e.1", "#{pane_id}")
     try:
         set_agent(a1, "done")
+        wait_text(ui, "#ctx-name .ctx-seg-mark", "\u25c9")
         row = picker_row(ui, "window", "0:")
         wait_until(lambda: row.locator(".ctx-mark").inner_text() == "\u25c9",
                    "the window row to show \u25c9")
