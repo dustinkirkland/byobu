@@ -63,7 +63,10 @@ byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
     look at its window. A short command, or one you interrupt, leaves
     nothing; editors, pagers, ssh, top and coding agents with hooks of
     their own are left out ($BYOBU_INTERACTIVE_COMMANDS). One tmux
-    command as a command starts and one as it ends, no other process
+    command as a command starts and one as it ends, no other process. On
+    Linux, a command that stops to ask you something (sudo's password,
+    apt's [Y/n], a script reading a line) shows ? until you answer, found
+    by a watcher that runs only while commands do
   * trustmux: the phone shows what your coding agents are doing, with the
     same marks as byobu's window list (? needs you, ✗ failed, ◉ done,
     ◐ working, turning as it does there, and tmux's ! bell, + activity,

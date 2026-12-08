@@ -77,7 +77,8 @@ __byobu_agent_start() {
 	while [ "${cmd%;}" != "$cmd" ]; do cmd=${cmd%;}; done    # tmux's separator
 	tmux set -p -t "$TMUX_PANE" @agent shell \; set -p -t "$TMUX_PANE" @agent_state working \; \
 		set -p -t "$TMUX_PANE" @agent_since "$now" \; set -pu -t "$TMUX_PANE" @agent_cmd \; \
-		set -p -t "$TMUX_PANE" @agent_detail "${cmd:-command}" >/dev/null 2>&1
+		set -p -t "$TMUX_PANE" @agent_detail "${cmd:-command}" \; set -pu -t "$TMUX_PANE" @agent_waiting \; \
+		if-shell -F '#{==:#{@byobu_watch},}' "run-shell -b 'byobu-agent-state --watch'" >/dev/null 2>&1
 }
 
 # $1: the command's exit status
@@ -88,10 +89,10 @@ __byobu_agent_end() {
 	[ "$1" = 0 ] || st=failed
 	[ "$1" = 130 ] && st=x    # interrupted (Ctrl-C): you're right there
 	case "$long" in ''|*[!0-9]*) long=10 ;; esac
-	tmux if-shell -F -t "$p" "#{&&:#{==:#{@agent},shell},#{==:#{@agent_state},working}}" \
+	tmux if-shell -F -t "$p" "#{&&:#{==:#{@agent},shell},#{||:#{==:#{@agent_state},working},#{==:#{@agent_state},blocked}}}" \
 		"if-shell -F -t $p '#{&&:#{!=:$st,x},#{e|>=:#{e|-:$now,#{@agent_since}},$long}}' \
 			\"run-shell -b 'byobu-agent-state --pane $p --agent shell $st'\" \
-			\"set -pu -t $p @agent ; set -pu -t $p @agent_state ; set -pu -t $p @agent_since ; set -pu -t $p @agent_detail\"" \
+			\"set -pu -t $p @agent ; set -pu -t $p @agent_state ; set -pu -t $p @agent_since ; set -pu -t $p @agent_detail ; set -pu -t $p @agent_waiting\"" \
 		>/dev/null 2>&1
 }
 

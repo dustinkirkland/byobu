@@ -42,7 +42,8 @@ import sys
 import time
 
 STATES = ("working", "blocked", "failed", "done", "idle")
-OPTIONS = ("@agent", "@agent_state", "@agent_since", "@agent_detail", "@agent_cmd")
+OPTIONS = ("@agent", "@agent_state", "@agent_since", "@agent_detail", "@agent_cmd",
+           "@agent_waiting")
 DETAIL_MAX = 80
 
 # tmux's own default window-status-format (and -current-format), which
@@ -178,10 +179,12 @@ def clean(text):
 
 def pane_options(pane):
     out = tmux("display-message", "-p", "-t", pane,
-               "#{@agent}\t#{@agent_state}\t#{window_id}\t#{@agent_cmd}\t#{pane_current_command}")
+               "#{@agent}\t#{@agent_state}\t#{window_id}\t#{@agent_cmd}\t#{pane_current_command}\t"
+               "#{@agent_waiting}")
     if out is None:
         return None
-    return dict(zip(("agent", "state", "window", "cmd", "running"), out.rstrip("\n").split("\t")))
+    return dict(zip(("agent", "state", "window", "cmd", "running", "waiting"),
+                    out.rstrip("\n").split("\t")))
 
 
 def shown(window):
@@ -200,12 +203,18 @@ def set_state(pane, state, detail=None, agent=None, track=False, only_from=None)
         return
     if only_from is not None and cur["state"] not in only_from:
         return
+    cmds = []
+    if cur.get("waiting"):
+        # the watcher's "waiting for input" ends with this: its detail goes
+        # back to what it was (the marker holds it), unless one is given
+        cmds.append(("set", "-pu", "-t", pane, "@agent_waiting"))
+        if detail is None:
+            detail = "" if cur["waiting"] == "-" else cur["waiting"]
     # A script's done or failed, in front of someone, has been seen. An
     # agent reporting through its hooks (track, or @agent_cmd recorded)
     # waits for your answer instead, which its next event will bring.
     if state in SEEN and not (track or cur.get("cmd")) and shown(cur["window"]):
         state = "idle"
-    cmds = []
     if agent and agent != cur["agent"]:
         cmds.append(("set", "-p", "-t", pane, "@agent", arg(agent)))
     if state != cur["state"]:
@@ -393,6 +402,163 @@ def claude_hook(event):
     return None
 
 
+# ── shell commands waiting for input ─────────────────────────────────
+# A shell command (byobu's shell integration) that stops to ask you
+# something -- sudo's password, apt's [Y/n], a script's input() -- would go
+# on turning as though busy. One watcher per tmux server (--watch), started
+# by the shell's own start-of-command tmux call while none is running, and
+# gone a minute after the last command ends, looks every few seconds at the
+# foreground processes of each pane whose command has run a while (Linux's
+# /proc). /proc/PID/syscall would say "read() on fd 0" outright, but Ubuntu's
+# Yama (ptrace_scope 1) keeps it from all but a process's own ancestors;
+# wchan, the kernel function a process sleeps in, isn't kept: a process
+# asleep in wait_woken (n_tty_read, on older kernels), with the pane's
+# terminal open and no socket (a socket's read sleeps there too), is
+# reading its terminal; and where the process is not ours to see (sudo
+# runs as root), a terminal set for a password (echo off, line by line)
+# says the same. Either is waiting for you. Seen twice running, the pane
+# turns blocked ("waiting for input: ..."), and back to working once it
+# isn't; @agent_waiting marks what the watcher set, so it never undoes a
+# state that someone else (an agent, a script's own question) set.
+TTY_WAIT = ("wait_woken", "n_tty_read")
+WAITING = "waiting for input"
+
+
+def _env_float(name, default):
+    try:
+        return float(os.environ.get(name, ""))
+    except ValueError:
+        return default
+
+
+def _stat_fields(pid):
+    """/proc/PID/stat's fields after the command name (which may hold
+    spaces and parentheses): state, ppid, pgrp, session, tty_nr, tpgid..."""
+    try:
+        with open("/proc/%s/stat" % pid) as f:
+            return f.read().rsplit(")", 1)[1].split()
+    except (OSError, IndexError):
+        return None
+
+
+def _groups():
+    """{process group: [pids]} for every process we can see."""
+    groups = {}
+    for d in os.listdir("/proc"):
+        if d.isdigit():
+            f = _stat_fields(d)
+            if f and len(f) > 2:
+                groups.setdefault(f[2], []).append(d)
+    return groups
+
+
+def _reads_tty(pid, tty):
+    """Is PID asleep reading TTY (see above)? None: not ours to see."""
+    f = _stat_fields(pid)
+    if not f or f[0] != "S":
+        return False                         # running, stopped, or gone
+    try:
+        with open("/proc/%s/wchan" % pid) as w:
+            wchan = w.read().strip()
+        fds = [os.readlink("/proc/%s/fd/%s" % (pid, n)) for n in os.listdir("/proc/%s/fd" % pid)]
+    except OSError:
+        return None
+    if wchan in ("", "0"):
+        return None                          # hidden from us
+    return wchan in TTY_WAIT and tty in fds and not any(t.startswith("socket:") for t in fds)
+
+
+def _password_mode(tty):
+    """Is TTY set as for a password: echo off, line by line?"""
+    import termios
+    try:
+        fd = os.open(tty, os.O_RDONLY | os.O_NOCTTY | os.O_NONBLOCK)
+    except OSError:
+        return False
+    try:
+        lflag = termios.tcgetattr(fd)[3]
+    except termios.error:
+        return False
+    finally:
+        os.close(fd)
+    return not (lflag & termios.ECHO) and bool(lflag & termios.ICANON)
+
+
+def waiting_for_input(pane_pid, tty, groups):
+    """Is the foreground of the pane (shell PANE_PID, on TTY) waiting for
+    input from it?"""
+    f = _stat_fields(pane_pid)
+    if not f or len(f) < 6:
+        return False
+    hidden = False
+    for pid in groups.get(f[5], ()):
+        r = _reads_tty(pid, tty)
+        if r:
+            return True
+        hidden = hidden or r is None
+    return hidden and _password_mode(tty)
+
+
+def watch():
+    """The watcher (see above): until a minute passes with no shell command
+    running, or the tmux server goes."""
+    if not os.path.isdir("/proc/self/fd"):
+        tmux("set", "-g", "@byobu_watch", "off")    # nothing here to watch with
+        return
+    other = (tmux("show-options", "-gqv", "@byobu_watch") or "").strip()
+    if other.isdigit() and other != str(os.getpid()):
+        try:
+            os.kill(int(other), 0)
+            return                                   # one is running already
+        except OSError:
+            pass
+    tmux("set", "-g", "@byobu_watch", str(os.getpid()))
+    every = _env_float("BYOBU_WATCH_EVERY", 2.0)
+    after = _env_float("BYOBU_WATCH_AFTER", 3.0)
+    linger = _env_float("BYOBU_WATCH_IDLE", 60.0)
+    idle, seen = 0.0, set()
+    try:
+        while idle < linger:
+            out = tmux("list-panes", "-a", "-F",
+                       "#{pane_id}\t#{pane_tty}\t#{pane_pid}\t#{@agent}\t#{@agent_state}\t"
+                       "#{@agent_since}\t#{@agent_waiting}\t#{@agent_detail}")
+            if out is None:
+                return                               # the server is gone
+            rows = [(l.split("\t") + [""] * 8)[:8] for l in out.splitlines()]
+            rows = [r for r in rows if r[3] == "shell" and r[4] in ("working", "blocked")]
+            idle = idle + every if not rows else 0.0
+            groups = _groups() if rows else {}
+            now = time.time()
+            for pane, tty, pid, _, state, since, mine, detail in rows:
+                if state == "blocked" and not mine:
+                    continue                         # someone else's question
+                try:
+                    long_enough = now - int(since) >= after
+                except ValueError:
+                    long_enough = False
+                waiting = long_enough and waiting_for_input(pid, tty, groups)
+                if waiting and state == "working":
+                    if pane in seen:
+                        # the marker holds the detail it replaces ("-": none)
+                        run([("set", "-p", "-t", pane, "@agent_waiting", arg(detail or "-")),
+                             ("set", "-p", "-t", pane, "@agent_state", "blocked"),
+                             ("set", "-p", "-t", pane, "@agent_detail",
+                              arg(clean("%s: %s" % (WAITING, detail)) if detail else WAITING))])
+                    seen.add(pane)
+                elif not waiting:
+                    seen.discard(pane)
+                    if state == "blocked":
+                        back = "" if mine == "-" else mine
+                        run([("set", "-pu", "-t", pane, "@agent_waiting"),
+                             ("set", "-p", "-t", pane, "@agent_state", "working"),
+                             ("set", "-p", "-t", pane, "@agent_detail", arg(back)) if back
+                             else ("set", "-pu", "-t", pane, "@agent_detail")])
+            time.sleep(every)
+    finally:
+        if (tmux("show-options", "-gqv", "@byobu_watch") or "").strip() == str(os.getpid()):
+            tmux("set", "-gu", "@byobu_watch")
+
+
 # ── Claude Code's hooks ───────────────────────────────────────────────
 CLAUDE_EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest",
                  "PostToolUse", "PostToolUseFailure", "Notification", "Stop",
@@ -467,7 +633,7 @@ def claude_hooks(enable):
 USAGE = """Usage: byobu-agent-state [--pane %N] [--agent NAME] STATE [DETAIL]
        byobu-agent-state clear
        byobu-agent-state --claude-hook    (Claude Code hook JSON on stdin)
-       byobu-agent-state --list | --next | --seen-window @N
+       byobu-agent-state --list | --next | --seen-window @N | --watch
        byobu-agent-state --enable-claude-hooks | --disable-claude-hooks
 
 STATE is working, blocked, failed, done or idle."""
@@ -515,6 +681,8 @@ def main(argv):
         next_pane()
     elif cmd == "--seen-window" and len(argv) > 1:
         seen_window(argv[1])
+    elif cmd == "--watch":
+        watch()
     elif cmd == "--setup":
         setup()
     elif cmd == "clear":

@@ -1661,6 +1661,10 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	# run-shell finds byobu-agent-state on the server's PATH.
 	if command -v bash >/dev/null 2>&1 && bash -c 'printf -v x "%(%s)T" -1' 2>/dev/null; then
 		_t set-environment -g PATH "$_as_prefix/bin:$PATH"
+		# the input watcher's timings, before any command starts it
+		_t set-environment -g BYOBU_WATCH_EVERY 0.5
+		_t set-environment -g BYOBU_WATCH_AFTER 1
+		_t set-environment -g BYOBU_WATCH_IDLE 3
 		_t new-window -d -t t:5 -n sh "env BYOBU_LONG_COMMAND=2 BYOBU_INTERACTIVE_COMMANDS=cat PATH='$_as_prefix/bin:$PATH' bash --rcfile '$BYOBU_PREFIX/share/byobu/profiles/shell-integration.bash' -i"
 		_s=$(_t display -p -t t:5 '#{pane_id}')
 		_sh() { _t send-keys -t "$_s" "$1" Enter; }
@@ -1685,6 +1689,31 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 		assert_eq "agent-state: an interactive command (a pager) isn't work, and clears the last" "$(_shst)" "||"
 		sleep 3
 		assert_eq "agent-state: ... nor done when it ends" "$(_shst)" "||"
+		# A command waiting for you to type (head reading the terminal) is
+		# blocked on it, by the watcher, where the kernel shows what a
+		# process sleeps in (/proc/PID/wchan); not a command merely slow
+		sleep 5 & _w=$!
+		sleep 0.3
+		if [ -r /proc/$_w/wchan ] && [ "$(cat /proc/$_w/wchan 2>/dev/null)" != 0 ]; then
+			_sh 'head -n1'
+			_until 'shell|blocked|waiting for input: head -n1'
+			assert_eq "agent-state: a command waiting for you to type is blocked on it" \
+				"$(_shst)" "shell|blocked|waiting for input: head -n1"
+			assert_true "agent-state: ... by a watcher" "[ -n \"\$(_t show -gv @byobu_watch)\" ]"
+			sleep 2    # past BYOBU_LONG_COMMAND, so it ends done, not as a short one
+			_sh 'typed'
+			_until 'shell|done|head -n1'
+			assert_eq "agent-state: ... and answered, it ends as it began" "$(_shst)" "shell|done|head -n1"
+			_sh 'sleep 3'
+			_until 'shell|done|sleep 3'
+			assert_eq "agent-state: a command merely slow is never taken for waiting" "$(_shst)" "shell|done|sleep 3"
+			_i=0
+			while [ -n "$(_t show -gv @byobu_watch)" ] && [ $_i -lt 100 ]; do sleep 0.1; _i=$((_i + 1)); done
+			assert_eq "agent-state: the watcher goes once nothing runs" "$(_t show -gv @byobu_watch)" ""
+		else
+			echo "  SKIP: agent-state: this kernel doesn't show what a process sleeps in"
+		fi
+		kill $_w 2>/dev/null; wait $_w 2>/dev/null
 		_t kill-window -t t:5
 		unset -f _sh _shst _until
 	else
@@ -1703,7 +1732,7 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	_t kill-server
 	unset TMUX
 	unset -f _t _as _hook _opt
-	unset _sock _p0 _p1 _p2 _p3 _i _m _n _spun _q _s
+	unset _sock _p0 _p1 _p2 _p3 _i _m _n _spun _q _s _w
 fi
 unset -f _ccrun _cchooks
 fi
