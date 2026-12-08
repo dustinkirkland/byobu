@@ -57,7 +57,7 @@ MARKS = (("blocked", "?"),        # an agent needs you
          ("done", "◉"),           # an agent finished, not yet seen
          ("activity", "@"),       # new output, not yet seen
          ("silence", "~"),        # no output for monitor-silence seconds
-         ("working", "○◔◑◕"),     # an agent is busy (spinning: see SPIN)
+         ("working", "◐◓◑◒"),     # an agent is busy (spinning: see SPIN)
          ("idle", "-"))           # nothing to report
 
 # The window's panes' states, and whether any pane holds an agent
@@ -87,10 +87,13 @@ _CONDITIONS = (("blocked", _has("blocked")),
 
 
 # The working mark's default is these four frames, one a second (byobu's
-# status-interval), from the epoch's seconds: an empty circle filling, never
-# full, so as not to look like done's ◉. Any other value is shown as it is,
-# still, which is also how to turn the spinning off.
-SPIN = "○◔◑◕"
+# status-interval), from the epoch's seconds: a half-filled circle turning
+# clockwise, never empty or full, so as not to look like done's ◉. Any
+# other value is shown as it is, still, which is also how to turn the
+# spinning off.
+SPIN = "◐◓◑◒"
+# Earlier spinners (7.25's release candidates, and a trial), which became SPIN
+OLD_SPINS = ("○◔◑◕", "◔◑◕")
 
 
 def _spin_format():
@@ -121,7 +124,7 @@ STATUS_FORMAT = ("#{E:@byobu_window_style}#I:#{?window_zoomed_flag,#[italics],}#
 # setup()'s hooks; an index of their own, so they don't replace anyone's
 HOOK_INDEX = 86
 SEEN_HOOKS = ("session-window-changed", "client-session-changed", "after-select-pane")
-SETUP_VERSION = "4"
+SETUP_VERSION = "5"
 
 
 def tmux(*args):
@@ -297,6 +300,8 @@ def setup():
     for name, mark in MARKS:
         if not any(l.startswith("@byobu_mark_%s " % name) for l in have.splitlines()):
             cmds.append(("set", "-g", "@byobu_mark_" + name, mark))
+    if (tmux("show-options", "-gqv", "@byobu_mark_working") or "").strip() in OLD_SPINS:
+        cmds.append(("set", "-g", "@byobu_mark_working", SPIN))
     for opt in ("window-status-format", "window-status-current-format"):
         if (tmux("show-options", "-gwv", opt) or "").rstrip("\n") == TMUX_DEFAULT_FORMAT:
             cmds.append(("set", "-gw", opt, STATUS_FORMAT))

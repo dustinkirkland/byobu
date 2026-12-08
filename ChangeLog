@@ -21,8 +21,8 @@ byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
   * tmux: the window list now says, in one character after each window's
     name, the most urgent thing happening in it: ? a coding agent is
     waiting for you, ! a bell, ✗ an agent failed, ◉ an agent finished,
-    @ new output, ~ silence, ◔ an agent is working (turning, a frame a
-    second: ○ ◔ ◑ ◕), - nothing to report.
+    @ new output, ~ silence, ◐ an agent is working (turning, a frame a
+    second: ◐ ◓ ◑ ◒), - nothing to report.
     Windows with news are bold; only the current window is in reverse
     video, so which one you are in stays clear. A zoomed window's name
     is in italics. This replaces tmux's flags: * (the current window is
@@ -45,7 +45,7 @@ byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
     byobu-agent-state itself
   * trustmux: the phone shows what your coding agents are doing, with the
     same marks as byobu's window list (? needs you, ✗ failed, ◉ done,
-    ◔ working, turning as it does there, and tmux's ! bell, @ activity,
+    ◐ working, turning as it does there, and tmux's ! bell, @ activity,
     ~ silence) on each session, window and pane in the picker; an agent's
     pane also says how long and why ("blocked 8m: approve Bash: make
     test"). A chip, "? 2 need you",

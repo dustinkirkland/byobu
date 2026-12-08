@@ -1487,6 +1487,7 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 
 	_t set -gw window-status-format 'mine #W'
 	_t set -g @byobu_mark_silence S
+	_t set -g @byobu_mark_working ○◔◑◕   # the 7.25 RCs' default
 	_t set -gw window-status-current-format '#I:#W#{?window_flags,#{window_flags}, }'
 	_hook "$_p1" '{"hook_event_name":"SessionStart","source":"startup"}'
 	assert_eq "agent-state: SessionStart marks a claude pane, idle" \
@@ -1500,6 +1501,8 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 		"_t show -gwv window-status-current-format | grep -q 'E:@byobu_window_mark'"
 	assert_eq "agent-state: the marks are options" "$(_t show -gv @byobu_mark_blocked)" "?"
 	assert_eq "agent-state: ... and one already set is kept" "$(_t show -gv @byobu_mark_silence)" "S"
+	assert_eq "agent-state: ... but the RCs' old spinner becomes the new one" \
+		"$(_t show -gv @byobu_mark_working)" "◐◓◑◒"
 	assert_eq "agent-state: a quiet window's mark" "$(_opt t:3 '#{E:@byobu_window_mark}')" "-"
 	assert_eq "agent-state: an idle agent's mark, its shell's activity aside" \
 		"$(_opt t:1 '#{E:@byobu_window_mark}')" "-"
@@ -1565,7 +1568,7 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	_p3=$(_t display -p -t t:2 '#{pane_id}')
 	_as "$_p3" working
 	assert_true "agent-state: a bell in an agent's window: its state, working (spinning)" \
-		"case \"\$(_opt t:2 '#{E:@byobu_window_mark}')\" in ○|◔|◑|◕) true;; *) false;; esac"
+		"case \"\$(_opt t:2 '#{E:@byobu_window_mark}')\" in ◐|◓|◑|◒) true;; *) false;; esac"
 	# (frames counted, not characters: in the C locale they are bytes)
 	_spun="" _n=0
 	for _i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do
@@ -1577,7 +1580,7 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	assert_true "agent-state: the working mark moves, a frame a second" "[ $_n -ge 2 ]"
 	_t set -g @byobu_mark_working W
 	assert_eq "agent-state: a working mark of your own stands still" "$(_opt t:2 '#{E:@byobu_window_mark}')" "W"
-	_t set -g @byobu_mark_working ○◔◑◕
+	_t set -g @byobu_mark_working ◐◓◑◒
 	_as "$_p3" done
 	assert_eq "agent-state: ... and a done agent's bell leaves it ◉" "$(_opt t:2 '#{E:@byobu_window_mark}')" "◉"
 	_as "$_p3" clear

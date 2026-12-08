@@ -45,7 +45,7 @@ Any agent, script or long-running job can report this way. For example, a build 
 Each window in byobu's window list is shown as its number, its name and one mark, with no space between them, as in:
 .PP
 .nf
-  0:shell- 1:claude? 2:codex\[u25C9] 3:review\[u25D4] 4:build@ 5:logs!
+  0:shell- 1:claude? 2:codex\[u25C9] 3:review\[u25D0] 4:build@ 5:logs!
 .fi
 .PP
 The mark is for the most urgent thing in the window; the first of these that applies:
@@ -68,8 +68,8 @@ new output since you last looked (tmux's \fBmonitor-activity\fP). Bold. A window
 \fB~\fP
 no output for \fBmonitor-silence\fP seconds (off unless you turn it on).
 .TP
-\fB\[u25D4]\fP
-an agent is \fBworking\fP. The mark turns, a frame a second, as an empty circle filling: \fB\[u25CB]\fP \fB\[u25D4]\fP \fB\[u25D1]\fP \fB\[u25D5]\fP, and round again (never full, so as not to look like done's \fB\[u25C9]\fP).
+\fB\[u25D0]\fP
+an agent is \fBworking\fP. The mark turns, a frame a second, as a half-filled circle going round clockwise: \fB\[u25D0]\fP \fB\[u25D3]\fP \fB\[u25D1]\fP \fB\[u25D2]\fP (never empty or full, so as not to look like done's \fB\[u25C9]\fP).
 .TP
 \fB\-\fP
 nothing to report: an \fBidle\fP agent, or a quiet window.
@@ -88,7 +88,7 @@ Each mark is a tmux option, which you can set to any other character in \fI$BYOB
   set -g @byobu_mark_done '\[u25C9]'
   set -g @byobu_mark_activity '@'
   set -g @byobu_mark_silence '~'
-  set -g @byobu_mark_working '\[u25CB]\[u25D4]\[u25D1]\[u25D5]'
+  set -g @byobu_mark_working '\[u25D0]\[u25D3]\[u25D1]\[u25D2]'
   set -g @byobu_mark_idle '\-'
 .fi
 .PP

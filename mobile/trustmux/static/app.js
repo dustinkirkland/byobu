@@ -731,12 +731,12 @@ function firstLivePaneInWindow(w) {
 const ALERTS = ['blocked', 'bell', 'failed', 'done', 'activity', 'silence', 'working', 'idle'];
 const ALERT_MARKS = {
   blocked: '?', bell: '!', failed: '\u2717', done: '\u25c9',
-  activity: '@', silence: '~', working: '\u25d4', idle: '-',
+  activity: '@', silence: '~', working: '\u25d0', idle: '-',
 };
-// A working agent's mark spins as it does in byobu's window list: an empty
-// circle filling, a frame a second, on the server's clock so it keeps step
+// A working agent's mark spins as it does in byobu's window list: a
+// half-filled circle turning clockwise, a frame a second, on the server's clock so it keeps step
 // with the desktop. It turns here, in the page: nothing more on the wire.
-const SPIN = ['\u25cb', '\u25d4', '\u25d1', '\u25d5'];
+const SPIN = ['\u25d0', '\u25d3', '\u25d1', '\u25d2'];
 
 function spinFrame() {
   return SPIN[Math.floor((Date.now() + _serverOffset) / 1000) % SPIN.length];

@@ -624,7 +624,7 @@ def tmux_alerts_mark_windows_as_byobu_does(ui, p0, p1):
         # In an agent's window, the agent's state says more than its bell
         set_agent(tmux_fmt("e2e:6", "#{pane_id}"), "working")
         row = picker_row(ui, "window", "6:ring")
-        spin = "\u25cb\u25d4\u25d1\u25d5"
+        spin = "\u25d0\u25d3\u25d1\u25d2"
         wait_until(lambda: row.locator(".ctx-mark").inner_text() in spin,
                    "the agent's bell window to show its state, working")
         # ... spinning, a frame a second, with nothing more from the server
