@@ -627,7 +627,7 @@ class TestUnixServeCli(unittest.TestCase):
         kill.assert_called_once_with(4242, signal.SIGTERM)
         self.assertFalse(self.inst.serve_marker.exists())
 
-    def test_sudo_required_for_unix_socket_falls_back_to_port(self):
+    def _falls_back_to_port(self, err):
         # Confirmed directly against a real tailscaled (1.102.2): operator
         # permission alone -- already required, and already set up for
         # anyone who has used serve mode before -- is not enough to serve a
@@ -637,9 +637,6 @@ class TestUnixServeCli(unittest.TestCase):
         # from breaking. The mocked target fails only for the unix:
         # attempt -- the fallback's own port-mode attempt must actually
         # succeed for this scenario to test what it claims to.
-        err = ("sending serve config: 401 Unauthorized: must be root, or be "
-               "an operator and able to run 'sudo tailscale' to serve a "
-               "path or Unix socket")
         unix_target = f'unix:{self.inst.http_sock}'
 
         def fake_try(target):
@@ -667,6 +664,20 @@ class TestUnixServeCli(unittest.TestCase):
         self.assertIn('127.0.0.1', args)
         self.assertNotIn('--unix', args)
         self.assertEqual(self.inst.serve_marker.read_text().strip(), '7432')
+
+    def test_sudo_required_for_unix_socket_falls_back_to_port(self):
+        self._falls_back_to_port(
+            "sending serve config: 401 Unauthorized: must be root, or be "
+            "an operator and able to run 'sudo tailscale' to serve a "
+            "path or Unix socket")
+
+    def test_root_required_for_unix_socket_falls_back_to_port(self):
+        # tailscale 1.106.4 dropped the sudo route and reworded the error:
+        # matching only the old words stopped the fallback, and trustmux
+        # failed to start on an operator-only setup after the upgrade.
+        self._falls_back_to_port(
+            "sending serve config: 401 Unauthorized: must be root to serve "
+            "a path or Unix socket")
 
     def test_stop_removes_a_unix_mapping(self):
         target = f'unix:{self.inst.http_sock}'

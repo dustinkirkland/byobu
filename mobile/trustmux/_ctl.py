@@ -411,8 +411,18 @@ def _serve_needle(target: str) -> str:
 # user* is currently allowed to use it, which is a separate, stricter
 # condition this substring detects so callers can fall back gracefully
 # instead of breaking a setup that worked fine before Unix-socket mode
-# existed.
+# existed. tailscale 1.106 dropped the sudo route and says only "must be
+# root to serve a path or Unix socket"; both end the same, which is what
+# _unix_serve_refused() matches (an exact match on the old wording stopped
+# the fallback, and trustmux failed to start, after an upgrade to 1.106.4).
 _UNIX_SERVE_NEEDS_SUDO = "able to run 'sudo tailscale'"
+_UNIX_SERVE_REFUSED = "to serve a path or unix socket"
+
+
+def _unix_serve_refused(err: str) -> bool:
+    """Did tailscale refuse to serve a Unix socket for want of root (or, on
+    older tailscale, passwordless 'sudo tailscale'), where a port would do?"""
+    return _UNIX_SERVE_REFUSED in (err or "").lower()
 
 
 def _try_ts_serve_target(target: str) -> tuple[bool, bool, str]:
@@ -740,7 +750,7 @@ def cmd_start(mode: str = "serve", port: int | None = None,
             if serve_ok:
                 print(f"✓ tailscale serve {'already configured' if already else 'configured'}")
                 inst.serve_marker.write_text(f"{target}\n")
-            elif _UNIX_SERVE_NEEDS_SUDO in err:
+            elif _unix_serve_refused(err):
                 # Operator permission (already required, and already set up
                 # for anyone who has used serve mode before) covers a plain
                 # port but not a Unix socket -- that needs 'sudo tailscale'
@@ -748,9 +758,9 @@ def cmd_start(mode: str = "serve", port: int | None = None,
                 # setup that worked before Unix-socket mode existed working;
                 # see _ensure_ts_serve_target's error text for how to grant
                 # the extra permission and get the stronger protection.
-                print("Note: this tailscale needs 'sudo tailscale' access to serve a Unix "
-                      "socket (operator permission alone covers a loopback port, not a "
-                      "socket) -- falling back to a loopback port.", file=sys.stderr)
+                print("Note: this tailscale serves a Unix socket only for root (or, before "
+                      "1.106, for passwordless 'sudo tailscale'); operator permission covers "
+                      "a loopback port -- falling back to a loopback port.", file=sys.stderr)
                 os.kill(pid, signal.SIGTERM)
                 inst.pid_file.unlink(missing_ok=True)
                 use_unix = False

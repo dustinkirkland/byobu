@@ -18,6 +18,11 @@ lost, just relocated to where all distributions can use it.
 
 byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
 
+  * trustmux: starts again with tailscale 1.106. Its operator-only
+    setups fall back to serving a loopback port when tailscale won't
+    serve a Unix socket, but 1.106 reworded that refusal ("must be root
+    to serve a path or Unix socket"), and trustmux failed to start
+    instead, with advice that didn't help
   * tmux: the window list now says, in one character after each window's
     name, the most urgent thing happening in it: ? a coding agent is
     waiting for you, ! a bell, ✗ an agent failed, ◉ an agent finished,
