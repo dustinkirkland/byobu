@@ -36,6 +36,7 @@ done and failed panes seen (idle).
 """
 
 import json
+import re
 import os
 import subprocess
 import sys
@@ -187,11 +188,14 @@ def shown(window):
     return ("0 " + window) in out.splitlines()
 
 
-def set_state(pane, state, detail=None, agent=None, track=False):
+def set_state(pane, state, detail=None, agent=None, track=False, only_from=None):
     """track: the agent itself is reporting (its hooks), so the command the
-    pane runs now is the agent's: record it, to tell when it's gone."""
+    pane runs now is the agent's: record it, to tell when it's gone.
+    only_from: change nothing unless the pane's state is one of these."""
     cur = pane_options(pane)
     if cur is None:
+        return
+    if only_from is not None and cur["state"] not in only_from:
         return
     if state in SEEN and shown(cur["window"]):
         state = "idle"    # finished in front of someone: seen already
@@ -339,8 +343,21 @@ def setup():
     run(cmds)
 
 
+def question(text):
+    """The question a message ends with, if it ends with one: its last
+    sentence, when that ends in "?" (markdown's closing marks aside)."""
+    lines = [l.strip() for l in (text or "").splitlines() if l.strip()]
+    if not lines:
+        return None
+    last = lines[-1].rstrip(" *_`'\")]>")
+    if not last.endswith("?"):
+        return None
+    return re.split(r"(?<=[.!?])\s+", last)[-1].lstrip(" *_`>#-")
+
+
 def claude_hook(event):
-    """Map a Claude Code hook event (its JSON on stdin) to a state."""
+    """Map a Claude Code hook event (its JSON on stdin) to a state; "settle"
+    is idle, for an agent still marked working (see main)."""
     name = event.get("hook_event_name", "")
     if name == "SessionStart":
         return ("idle", "", "claude")
@@ -365,8 +382,18 @@ def claude_hook(event):
         if kind in ("permission_prompt", "agent_needs_input",
                     "elicitation_dialog", "elicitation_url_dialog"):
             return ("blocked", event.get("message") or "needs input", "claude")
-        return None    # idle_prompt and the rest: no change
+        if kind == "idle_prompt":
+            # Claude has been idle a minute, with nothing running: a turn
+            # that ended without Stop (an interrupt) leaves it marked
+            # working, which this settles
+            return ("settle", None, "claude")
+        return None    # the rest: no change
     if name == "Stop":
+        # A turn that ends asking you something waits for you, as a
+        # permission does, until you answer
+        q = question(event.get("last_assistant_message"))
+        if q:
+            return ("blocked", q, "claude")
         return ("done", "", "claude")
     if name == "StopFailure":
         return ("failed", event.get("error") or "API error", "claude")
@@ -477,7 +504,12 @@ def main(argv):
         r = claude_hook(event if isinstance(event, dict) else {})
         if r:
             state, detail, agent = r
-            clear(pane) if state == "clear" else set_state(pane, state, detail, agent, track=True)
+            if state == "clear":
+                clear(pane)
+            elif state == "settle":
+                set_state(pane, "idle", detail, agent, track=True, only_from=("working",))
+            else:
+                set_state(pane, state, detail, agent, track=True)
         return 0
     if cmd in ("--enable-claude-hooks", "--disable-claude-hooks"):
         return claude_hooks(cmd == "--enable-claude-hooks")

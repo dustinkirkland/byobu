@@ -49,7 +49,10 @@ byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
     through its hooks; any other agent or script can run
     byobu-agent-state itself. An agent killed or crashed, which never
     says goodbye, stops counting once its pane runs something else, and
-    is cleared when its window is next shown
+    is cleared when its window is next shown. A turn that ends by asking
+    you a question is blocked (?) on it until you answer, and a turn you
+    interrupted, which ends without Claude's Stop, settles to idle once
+    Claude has been idle a minute
   * trustmux: the phone shows what your coding agents are doing, with the
     same marks as byobu's window list (? needs you, ✗ failed, ◉ done,
     ◐ working, turning as it does there, and tmux's ! bell, + activity,

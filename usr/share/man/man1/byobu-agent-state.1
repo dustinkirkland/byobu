@@ -135,10 +135,10 @@ working.
 blocked, with the tool and what it would run, edit or fetch as the detail. In auto mode (and the other modes that don't ask), Claude Code sends this for every such tool, before deciding whether to ask at all, and nearly always doesn't: it stays working, and the \fBpermission_prompt\fP notification below blocks it if you are asked after all.
 .TP
 \fBNotification\fP
-blocked, for a permission prompt, a question or a form; other notifications change nothing.
+blocked, for a permission prompt, a question or a form. Claude's "waiting for your input" notification, which comes when it has sat idle a minute with nothing running, makes a Claude still marked working idle: a turn you interrupted ends without \fBStop\fP, and would otherwise look busy for ever. Other notifications change nothing.
 .TP
 \fBStop\fP
-done.
+done; or, when Claude's last message ends by asking you something (its last sentence ends in "?"), blocked, with that question as the detail, until you answer. Looking at its window doesn't clear that, as it does done.
 .TP
 \fBStopFailure\fP
 failed, with the error as the detail.

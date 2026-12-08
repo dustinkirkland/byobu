@@ -1528,6 +1528,10 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	_hook "$_p1" '{"hook_event_name":"PostToolUse","tool_name":"Bash"}'
 	assert_eq "agent-state: the tool running after approval: working again" \
 		"$(_opt "$_p1" '#{@agent_state}|#{@agent_detail}')" "working|approve Bash: make test"
+	# Interrupted, a turn ends without Stop; idle a minute, Claude says so
+	_hook "$_p1" '{"hook_event_name":"Notification","notification_type":"idle_prompt","message":"waiting"}'
+	assert_eq "agent-state: idle_prompt settles a Claude still marked working" "$(_opt "$_p1" '#{@agent_state}')" "idle"
+	_hook "$_p1" '{"hook_event_name":"PostToolUse","tool_name":"Bash"}'
 	_hook "$_p1" '{"hook_event_name":"Stop"}'
 	assert_eq "agent-state: Stop: done, no detail" "$(_opt "$_p1" '#{@agent_state}|#{@agent_detail}')" "done|"
 	assert_eq "agent-state: a done window: ◉ in the activity style" \
@@ -1615,6 +1619,17 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 		"$(_opt "$_q" '#{@agent_cmd}')" "$(_opt "$_q" '#{pane_current_command}')"
 	assert_true "agent-state: ... and while it runs, it's working" \
 		"case \"\$(_opt t:3 '#{E:@byobu_window_mark}')\" in ◐|◓|◑|◒) true;; *) false;; esac"
+	# A turn that ends asking you something waits for you, like a permission
+	_hook "$_q" '{"hook_event_name":"Stop","last_assistant_message":"Done; 3 files.\n\n**Shall I post this to the PR?**"}'
+	assert_eq "agent-state: a turn ending in a question is blocked on it" \
+		"$(_opt "$_q" '#{@agent_state}|#{@agent_detail}')" "blocked|Shall I post this to the PR?"
+	_as "$_p0" --seen-window "$(_t display -p -t t:3 '#{window_id}')"
+	assert_eq "agent-state: ... which looking at it doesn't clear" "$(_opt "$_q" '#{@agent_state}')" "blocked"
+	_hook "$_q" '{"hook_event_name":"UserPromptSubmit","prompt":"yes"}'
+	assert_eq "agent-state: ... and answering does" "$(_opt "$_q" '#{@agent_state}|#{@agent_detail}')" "working|"
+	_hook "$_q" '{"hook_event_name":"Stop","last_assistant_message":"Posted. What a day? No, a fine one."}'
+	assert_eq "agent-state: a turn ending in a statement is done" "$(_opt "$_q" '#{@agent_state}')" "done"
+	_hook "$_q" '{"hook_event_name":"UserPromptSubmit","prompt":"next"}'
 	_t set -p -t "$_q" @agent_cmd gone-agent
 	assert_eq "agent-state: an agent whose command is gone: its window shows nothing" \
 		"$(_opt t:3 '#{E:@byobu_window_mark}')" "-"
