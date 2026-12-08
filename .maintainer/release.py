@@ -334,6 +334,31 @@ def die(msg):
     sys.exit(1)
 
 
+def _agent_state(*args):
+    """Tell byobu's window list (and Trustmux) what this run is doing, as a
+    coding agent does (byobu-agent-state(1)): a question waiting on you shows
+    as ?, instead of the shell's turning mark. Only inside tmux, and never
+    in the way: any failure is ignored."""
+    if not os.environ.get("TMUX_PANE") or not shutil.which("byobu-agent-state"):
+        return
+    try:
+        subprocess.run(["byobu-agent-state", *args], stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+    except Exception:
+        pass
+
+
+def ask(question):
+    """input(), with this pane marked blocked on the question until it is
+    answered (then working again: the shell's own hook says done or failed
+    when the run ends)."""
+    _agent_state("blocked", " ".join(question.split()))
+    try:
+        return input(question)
+    finally:
+        _agent_state("working", "")    # the question, answered, goes
+
+
 def confirm(prompt, skippable=False, always=False):
     """Prompt the user to proceed, skip, or abort.
 
@@ -352,7 +377,7 @@ def confirm(prompt, skippable=False, always=False):
         die("This step needs an explicit yes from a terminal and stdin is not one.\n"
             "  Re-run from an interactive shell (or with -i).")
     opts = "[y/s/N]" if skippable else "[y/N]"
-    ans = input(f"\n{prompt} {opts} ").strip().lower()
+    ans = ask(f"\n{prompt} {opts} ").strip().lower()
     if ans in ("y", "yes"):
         return True
     if skippable and ans in ("s", "skip"):
@@ -2837,7 +2862,7 @@ def offer_local_install(debs):
     abort.
     """
     try:
-        ans = input("\n  Install now? [y/N] ").strip().lower()
+        ans = ask("\n  Install now? [y/N] ").strip().lower()
     except (EOFError, KeyboardInterrupt):
         print()
         return
