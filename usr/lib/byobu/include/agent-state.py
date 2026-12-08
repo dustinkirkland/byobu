@@ -42,7 +42,7 @@ import sys
 import time
 
 STATES = ("working", "blocked", "failed", "done", "idle")
-OPTIONS = ("@agent", "@agent_state", "@agent_since", "@agent_detail")
+OPTIONS = ("@agent", "@agent_state", "@agent_since", "@agent_detail", "@agent_cmd")
 DETAIL_MAX = 80
 
 # tmux's own default window-status-format (and -current-format), which
@@ -61,8 +61,14 @@ MARKS = (("blocked", "?"),        # an agent needs you
          ("idle", "-"))           # nothing to report
 
 # The window's panes' states, and whether any pane holds an agent
-_STATES = "#{P:#{@agent_state} }"
-_AGENT = "#{!=:#{P:#{@agent}},}"
+# An agent that came through its hooks also records the command the pane
+# ran then (@agent_cmd: claude, say). Killed, or crashed, it never says
+# goodbye; but the pane then runs something else (its shell), and the agent
+# is gone: its state counts for nothing (stale), and goes when next seen.
+_LIVE = "#{||:#{==:#{@agent_cmd},},#{==:#{@agent_cmd},#{pane_current_command}}}"
+_STALE = "#{!=:#{P:#{?%s,,x}},}" % _LIVE
+_STATES = "#{P:#{?%s,#{@agent_state},} }" % _LIVE
+_AGENT = "#{!=:#{P:#{?%s,#{@agent},}},}" % _LIVE
 
 
 def _has(state):
@@ -125,7 +131,7 @@ STATUS_FORMAT = ("#{E:@byobu_window_style}#I:#{?window_zoomed_flag,#[italics],}#
 # setup()'s hooks; an index of their own, so they don't replace anyone's
 HOOK_INDEX = 86
 SEEN_HOOKS = ("session-window-changed", "client-session-changed", "after-select-pane")
-SETUP_VERSION = "6"
+SETUP_VERSION = "7"
 
 
 def tmux(*args):
@@ -168,10 +174,10 @@ def clean(text):
 
 def pane_options(pane):
     out = tmux("display-message", "-p", "-t", pane,
-               "#{@agent}\t#{@agent_state}\t#{window_id}")
+               "#{@agent}\t#{@agent_state}\t#{window_id}\t#{@agent_cmd}\t#{pane_current_command}")
     if out is None:
         return None
-    return dict(zip(("agent", "state", "window"), out.rstrip("\n").split("\t")))
+    return dict(zip(("agent", "state", "window", "cmd", "running"), out.rstrip("\n").split("\t")))
 
 
 def shown(window):
@@ -181,7 +187,9 @@ def shown(window):
     return ("0 " + window) in out.splitlines()
 
 
-def set_state(pane, state, detail=None, agent=None):
+def set_state(pane, state, detail=None, agent=None, track=False):
+    """track: the agent itself is reporting (its hooks), so the command the
+    pane runs now is the agent's: record it, to tell when it's gone."""
     cur = pane_options(pane)
     if cur is None:
         return
@@ -201,6 +209,8 @@ def set_state(pane, state, detail=None, agent=None):
         if not agent:
             cmds.append(("set", "-p", "-t", pane, "@agent", "agent"))
         cmds += quiet_window(cur["window"])
+    if track and cur.get("running") and cur["running"] != cur.get("cmd"):
+        cmds.append(("set", "-p", "-t", pane, "@agent_cmd", arg(cur["running"])))
     if cmds:
         run(cmds)
     if not cur["agent"]:
@@ -245,14 +255,24 @@ def clear(pane):
 SEEN = ("done", "failed")
 
 
+def stale(cmd, running):
+    """An agent that recorded its command (@agent_cmd) whose pane now runs
+    something else is gone: killed or crashed, it never cleared itself."""
+    return bool(cmd) and cmd != running
+
+
 def seen_window(window):
-    """A window shown in a client: its done and failed panes have been seen."""
-    out = tmux("list-panes", "-t", window, "-F", "#{pane_id}\t#{@agent_state}") or ""
+    """A window shown in a client: its done and failed panes have been seen,
+    and its stale agents go."""
+    out = tmux("list-panes", "-t", window, "-F",
+               "#{pane_id}\t#{@agent_state}\t#{@agent_cmd}\t#{pane_current_command}") or ""
     now = str(int(time.time()))
     cmds = []
     for line in out.splitlines():
-        pane, _, state = line.partition("\t")
-        if state in SEEN:
+        pane, state, cmd, running = (line.split("\t") + ["", "", ""])[:4]
+        if stale(cmd, running):
+            clear(pane)
+        elif state in SEEN:
             cmds += [("set", "-p", "-t", pane, "@agent_state", "idle"),
                      ("set", "-p", "-t", pane, "@agent_since", now)]
     if cmds:
@@ -260,15 +280,20 @@ def seen_window(window):
 
 
 def agents():
-    """Every agent pane in the server: (pane, target, agent, state, since, detail)."""
+    """Every agent pane in the server: (pane, target, agent, state, since,
+    detail). Stale ones (see stale()) are cleared on the way."""
     out = tmux("list-panes", "-a", "-F",
                "#{pane_id}\t#{session_name}:#{window_index}.#{pane_index}\t"
-               "#{@agent}\t#{@agent_state}\t#{@agent_since}\t#{@agent_detail}") or ""
+               "#{@agent}\t#{@agent_state}\t#{@agent_since}\t"
+               "#{@agent_cmd}\t#{pane_current_command}\t#{@agent_detail}") or ""
     rows = []
     for line in out.splitlines():
-        f = line.split("\t", 5)
-        if len(f) == 6 and f[2]:
-            rows.append(f)
+        f = line.split("\t", 7)
+        if len(f) == 8 and f[2]:
+            if stale(f[5], f[6]):
+                clear(f[0])
+            else:
+                rows.append(f[:5] + f[7:])
     return rows
 
 
@@ -293,8 +318,9 @@ def setup():
     if (tmux("show-options", "-gqv", "@byobu_agent_setup") or "").strip() == SETUP_VERSION:
         return
     me = os.path.join(os.environ.get("BYOBU_PREFIX", "/usr"), "bin", "byobu-agent-state")
-    seen = ("if-shell -F '#{||:%s,%s}' "
-            "\"run-shell -b '%s --seen-window #{window_id}'\"" % (_has("done"), _has("failed"), me))
+    seen = ("if-shell -F '#{||:#{||:%s,%s},%s}' "
+            "\"run-shell -b '%s --seen-window #{window_id}'\""
+            % (_has("done"), _has("failed"), _STALE, me))
     cmds = [("set", "-g", "@byobu_window_mark", WINDOW_MARK),
             ("set", "-g", "@byobu_window_style", WINDOW_STYLE)]
     have = tmux("show-options", "-g") or ""
@@ -451,7 +477,7 @@ def main(argv):
         r = claude_hook(event if isinstance(event, dict) else {})
         if r:
             state, detail, agent = r
-            clear(pane) if state == "clear" else set_state(pane, state, detail, agent)
+            clear(pane) if state == "clear" else set_state(pane, state, detail, agent, track=True)
         return 0
     if cmd in ("--enable-claude-hooks", "--disable-claude-hooks"):
         return claude_hooks(cmd == "--enable-claude-hooks")

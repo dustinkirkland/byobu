@@ -312,7 +312,8 @@ def _tmux(*args) -> str:
 # way byobu's window list does. A pane with no agent has none of these.
 _AGENT_STATES = frozenset(("working", "blocked", "failed", "done", "idle"))
 _AGENT_DETAIL_MAX = 200
-_AGENT_FMT = "#{pane_id}\t#{@agent}\t#{@agent_state}\t#{@agent_since}\t#{@agent_detail}"
+_AGENT_FMT = ("#{pane_id}\t#{@agent}\t#{@agent_state}\t#{@agent_since}\t"
+              "#{@agent_cmd}\t#{pane_current_command}\t#{@agent_detail}")
 
 
 def _agent_text(s: str, limit: int) -> str:
@@ -323,16 +324,21 @@ def _agent_text(s: str, limit: int) -> str:
 def tmux_agent_states() -> dict[str, dict]:
     """{pane_id: {agent, state, since, detail}} for every agent pane: one
     list-panes for the whole server. The detail is free text that anything
-    can set, so it goes last (the split is bounded) and is cleaned."""
+    can set, so it goes last (the split is bounded) and is cleaned. An agent
+    whose recorded command (@agent_cmd) is no longer what its pane runs is
+    gone, killed or crashed without clearing itself: left out, as
+    byobu-agent-state(1) leaves it out (and clears it when next seen)."""
     raw = _tmux("list-panes", "-a", "-F", _AGENT_FMT)
     agents = {}
     for line in raw.splitlines():
-        parts = line.split("\t", 4)
+        parts = line.split("\t", 6)
         if len(parts) < 3:
             continue
         pane_id, agent, state = parts[0], parts[1], parts[2]
         if not (_valid_tmux_id(pane_id) and pane_id.startswith("%")
                 and agent and state in _AGENT_STATES):
+            continue
+        if len(parts) > 5 and parts[4] and parts[4] != parts[5]:
             continue
         try:
             since = int(parts[3]) if len(parts) > 3 else 0
@@ -342,7 +348,7 @@ def tmux_agent_states() -> dict[str, dict]:
             "agent": _agent_text(agent, 32),
             "state": state,
             "since": since,
-            "detail": _agent_text(parts[4], _AGENT_DETAIL_MAX) if len(parts) > 4 else "",
+            "detail": _agent_text(parts[6], _AGENT_DETAIL_MAX) if len(parts) > 6 else "",
         }
     return agents
 

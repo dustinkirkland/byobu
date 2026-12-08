@@ -1606,6 +1606,28 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	fi
 	_as "$_p0" clear
 
+	# An agent killed (or crashed) never says goodbye; its pane then runs
+	# something else, and its state counts for nothing, and goes when seen
+	_q=$(_t display -p -t t:3 '#{pane_id}')
+	_hook "$_q" '{"hook_event_name":"SessionStart","source":"startup"}'
+	_hook "$_q" '{"hook_event_name":"UserPromptSubmit","prompt":"hi"}'
+	assert_eq "agent-state: a hook records the command its agent runs as" \
+		"$(_opt "$_q" '#{@agent_cmd}')" "$(_opt "$_q" '#{pane_current_command}')"
+	assert_true "agent-state: ... and while it runs, it's working" \
+		"case \"\$(_opt t:3 '#{E:@byobu_window_mark}')\" in ◐|◓|◑|◒) true;; *) false;; esac"
+	_t set -p -t "$_q" @agent_cmd gone-agent
+	assert_eq "agent-state: an agent whose command is gone: its window shows nothing" \
+		"$(_opt t:3 '#{E:@byobu_window_mark}')" "-"
+	assert_eq "agent-state: ... --list leaves it out" "$(_as "$_p0" --list | cut -f1 | grep -c "^$_q\$")" "0"
+	assert_eq "agent-state: ... and clears it" "$(_opt "$_q" '#{@agent}#{@agent_state}#{@agent_cmd}')" ""
+	_hook "$_q" '{"hook_event_name":"Stop"}'
+	_t set -p -t "$_q" @agent_cmd gone-agent
+	_as "$_p0" --seen-window "$(_t display -p -t t:3 '#{window_id}')"
+	assert_eq "agent-state: showing its window clears a stale agent too" \
+		"$(_opt "$_q" '#{@agent}#{@agent_state}#{@agent_cmd}')" ""
+	assert_true "agent-state: the seen hook runs for a window with a stale agent" \
+		"_t show-hooks -g session-window-changed | grep -q '@agent_cmd'"
+
 	_hook "$_p1" '{"hook_event_name":"SessionEnd","reason":"other"}'
 	assert_eq "agent-state: SessionEnd clears the pane" "$(_opt "$_p1" '#{@agent}#{@agent_state}#{@agent_since}')" ""
 	assert_eq "agent-state: ... activity stays off while another agent is there" \
@@ -1618,7 +1640,7 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	_t kill-server
 	unset TMUX
 	unset -f _t _as _hook _opt
-	unset _sock _p0 _p1 _p2 _p3 _i _m _n _spun
+	unset _sock _p0 _p1 _p2 _p3 _i _m _n _spun _q
 fi
 unset -f _ccrun _cchooks
 fi

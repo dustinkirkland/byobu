@@ -102,9 +102,9 @@ class TestTmuxAgentStates(unittest.TestCase):
             return bm.tmux_agent_states()
 
     def test_parses_agent_panes_only(self):
-        out = ('%0\tclaude\tblocked\t1700000000\tapprove Bash: make test\n'
-               '%1\t\t\t\t\n'
-               '%2\tcodex\tdone\t1700000100\t\n')
+        out = ('%0\tclaude\tblocked\t1700000000\tclaude\tclaude\tapprove Bash: make test\n'
+               '%1\t\t\t\t\t\t\n'
+               '%2\tcodex\tdone\t1700000100\t\tbash\t\n')
         self.assertEqual(self._run(out), {
             '%0': {'agent': 'claude', 'state': 'blocked', 'since': 1700000000,
                    'detail': 'approve Bash: make test'},
@@ -112,16 +112,24 @@ class TestTmuxAgentStates(unittest.TestCase):
         })
 
     def test_unknown_state_or_bad_pane_is_ignored(self):
-        out = '%0\tclaude\tasleep\t1\t\n$0\tclaude\tdone\t1\t\nbad\tx\tdone\t1\t\n'
+        out = ('%0\tclaude\tasleep\t1\t\t\t\n$0\tclaude\tdone\t1\t\t\t\n'
+               'bad\tx\tdone\t1\t\t\t\n')
         self.assertEqual(self._run(out), {})
 
     def test_detail_is_one_clean_bounded_line(self):
-        out = '%0\tclaude\tblocked\tnope\tone\ttwo\x1b[31m\x07  three' + 'x' * 500 + '\n'
+        out = '%0\tclaude\tblocked\tnope\tclaude\tclaude\tone\ttwo\x1b[31m\x07  three' + 'x' * 500 + '\n'
         a = self._run(out)['%0']
         self.assertEqual(a['since'], 0)
         self.assertTrue(a['detail'].startswith('one two [31m three'))
         self.assertNotIn('\x1b', a['detail'])
         self.assertEqual(len(a['detail']), bm._AGENT_DETAIL_MAX)
+
+    def test_an_agent_whose_command_is_gone_is_left_out(self):
+        # claude was killed: the pane runs its shell again, and nobody said
+        out = ('%0\tclaude\tdone\t1\tclaude\tbash\t\n'
+               '%1\tclaude\tworking\t1\tclaude\tclaude\t\n'
+               '%2\tscript\tdone\t1\t\tbash\t\n')     # no command recorded: kept
+        self.assertEqual(sorted(self._run(out)), ['%1', '%2'])
 
     def test_mark_seen_is_one_conditional_tmux_command(self):
         with patch.object(bm, '_tmux', return_value='') as t:

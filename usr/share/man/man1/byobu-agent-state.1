@@ -39,6 +39,8 @@ it is waiting at its prompt, and you have seen everything it did.
 
 A done or failed agent becomes idle as soon as you look at its window: when you switch to it, or straight away if it finished in the window a terminal is showing. A control-mode client, such as Trustmux's daemon or iTerm2's tmux integration, does not count as looking.
 
+An agent that is killed, or crashes, never says it has gone. An agent reporting through its hooks (\fB\-\-claude-hook\fP) records the command its pane runs, such as \fBclaude\fP; once the pane runs something else (its shell, after the agent has died), the agent's state counts for nothing, here or on Trustmux, and it is cleared the next time its window is shown, or by \fB\-\-list\fP or \fB\-\-next\fP. (So does an agent that has handed its terminal to another program for a while, such as an editor Claude Code opened for you: its state comes back with its next step.) A state set by hand, or by a script, is kept until it is cleared.
+
 Any agent, script or long-running job can report this way. For example, a build script might run \fBbyobu-agent-state working\fP as it starts, and \fBbyobu-agent-state done\fP or \fBbyobu-agent-state failed "3 tests failed"\fP at the end. For Claude Code, \fBbyobu-enable-agent-hooks\fP(1) installs hooks that do it for you (see \fBCLAUDE CODE\fP below).
 
 .SH THE WINDOW LIST
@@ -143,7 +145,7 @@ failed, with the error as the detail.
 clear.
 
 .SH TMUX OPTIONS
-The state is kept in each pane's user options, which any tmux format, script or tool can read: \fB@agent\fP (claude, codex, ...), \fB@agent_state\fP, \fB@agent_since\fP (seconds since the epoch) and \fB@agent_detail\fP. For example:
+The state is kept in each pane's user options, which any tmux format, script or tool can read: \fB@agent\fP (claude, codex, ...), \fB@agent_state\fP, \fB@agent_since\fP (seconds since the epoch), \fB@agent_detail\fP and \fB@agent_cmd\fP (the command the agent's pane ran, when its hooks reported). For example:
 .PP
 .nf
   tmux list-panes \-a \-F '#{pane_id} #{@agent_state} #{@agent_detail}'
