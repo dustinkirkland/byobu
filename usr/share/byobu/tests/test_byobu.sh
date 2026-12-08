@@ -1552,12 +1552,12 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	assert_eq "agent-state: --list shows both agent panes" "$(_as "$_p0" --list | cut -f1,4 | tr '\t\n' ' ')" \
 		"$_p1 done $_p2 blocked "
 
-	# Showing window 1 marks its done pane seen (the hook runs in the background)
+	# A Claude that finished is waiting on you until you answer: showing its
+	# window doesn't change that (the seen hook, run here directly)
 	_t select-window -t t:1
-	_i=0
-	while [ "$(_opt "$_p1" '#{@agent_state}')" != idle ] && [ $_i -lt 50 ]; do sleep 0.1; _i=$((_i + 1)); done
-	assert_eq "agent-state: showing the window marks a done pane seen" "$(_opt "$_p1" '#{@agent_state}')" "idle"
-	assert_eq "agent-state: ... but leaves a blocked one" "$(_opt "$_p2" '#{@agent_state}')" "blocked"
+	_as "$_p0" --seen-window "$(_t display -p -t t:1 '#{window_id}')"
+	assert_eq "agent-state: a Claude's done stays done when its window is shown" "$(_opt "$_p1" '#{@agent_state}')" "done"
+	assert_eq "agent-state: ... as a blocked one stays blocked" "$(_opt "$_p2" '#{@agent_state}')" "blocked"
 	assert_eq "agent-state: the current window takes no alert style, only its mark" \
 		"$(_opt t:1 '#{E:window-status-current-format}')" "1:one?"
 
@@ -1619,17 +1619,20 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 		"$(_opt "$_q" '#{@agent_cmd}')" "$(_opt "$_q" '#{pane_current_command}')"
 	assert_true "agent-state: ... and while it runs, it's working" \
 		"case \"\$(_opt t:3 '#{E:@byobu_window_mark}')\" in ◐|◓|◑|◒) true;; *) false;; esac"
-	# A turn that ends asking you something waits for you, like a permission
-	_hook "$_q" '{"hook_event_name":"Stop","last_assistant_message":"Done; 3 files.\n\n**Shall I post this to the PR?**"}'
-	assert_eq "agent-state: a turn ending in a question is blocked on it" \
-		"$(_opt "$_q" '#{@agent_state}|#{@agent_detail}')" "blocked|Shall I post this to the PR?"
+	# A finished turn waits for your answer, whatever its last words were;
+	# looking doesn't clear it, answering does
+	_hook "$_q" '{"hook_event_name":"Stop","last_assistant_message":"Let me know if you want me to merge this."}'
+	assert_eq "agent-state: a finished turn is done" "$(_opt "$_q" '#{@agent_state}')" "done"
 	_as "$_p0" --seen-window "$(_t display -p -t t:3 '#{window_id}')"
-	assert_eq "agent-state: ... which looking at it doesn't clear" "$(_opt "$_q" '#{@agent_state}')" "blocked"
+	assert_eq "agent-state: ... and stays done when shown" "$(_opt "$_q" '#{@agent_state}')" "done"
 	_hook "$_q" '{"hook_event_name":"UserPromptSubmit","prompt":"yes"}'
-	assert_eq "agent-state: ... and answering does" "$(_opt "$_q" '#{@agent_state}|#{@agent_detail}')" "working|"
-	_hook "$_q" '{"hook_event_name":"Stop","last_assistant_message":"Posted. What a day? No, a fine one."}'
-	assert_eq "agent-state: a turn ending in a statement is done" "$(_opt "$_q" '#{@agent_state}')" "done"
-	_hook "$_q" '{"hook_event_name":"UserPromptSubmit","prompt":"next"}'
+	assert_eq "agent-state: ... until you answer" "$(_opt "$_q" '#{@agent_state}|#{@agent_detail}')" "working|"
+	# A script's done has no answer coming: showing its window clears it
+	_as "$_p3" done
+	assert_eq "agent-state: a script's done, its window not shown" "$(_opt "$_p3" '#{@agent_state}')" "done"
+	_as "$_p0" --seen-window "$(_t display -p -t t:2 '#{window_id}')"
+	assert_eq "agent-state: ... clears when its window is shown" "$(_opt "$_p3" '#{@agent_state}')" "idle"
+	_as "$_p3" clear
 	_t set -p -t "$_q" @agent_cmd gone-agent
 	assert_eq "agent-state: an agent whose command is gone: its window shows nothing" \
 		"$(_opt t:3 '#{E:@byobu_window_mark}')" "-"

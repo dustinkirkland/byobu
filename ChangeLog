@@ -37,8 +37,9 @@ byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
     yourself is left alone. Needs tmux 3.2; see byobu-agent-state(1)
   * byobu-agent-state: byobu now knows what the coding agents in your
     panes are doing -- working, blocked waiting for you, failed, done or
-    idle -- for the window list above. Looking at a window marks its done
-    and failed agents seen. A window holding an agent no longer counts
+    idle -- for the window list above. Claude stays done until you
+    answer it, whatever its last words were; a script's done clears when
+    you look at its window. A window holding an agent no longer counts
     activity (an agent prints all the time) or the bell (its state says
     more, so Claude Code's own terminal bell doesn't turn a finished
     agent's ◉ into a ? a minute later). The
@@ -49,8 +50,7 @@ byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
     through its hooks; any other agent or script can run
     byobu-agent-state itself. An agent killed or crashed, which never
     says goodbye, stops counting once its pane runs something else, and
-    is cleared when its window is next shown. A turn that ends by asking
-    you a question is blocked (?) on it until you answer, and a turn you
+    is cleared when its window is next shown; and a turn you
     interrupted, which ends without Claude's Stop, settles to idle once
     Claude has been idle a minute
   * trustmux: the phone shows what your coding agents are doing, with the
@@ -61,8 +61,9 @@ byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
     test"), and the current window's mark follows its name at the top
     left. A chip, "? 2 need you", counts the agents that are blocked or
     failed and goes to the one that has waited longest, and the app's icon
-    carries the same count. Opening a done or failed agent's pane on the
-    phone marks it seen, as looking at its window in a terminal does.
+    carries the same count. A script's done or failed clears when you
+    open its pane on the phone, as looking at its window in a terminal
+    does.
     "What the marks mean", in the picker and the settings, lists them, and
     marks you set in tmux (@byobu_mark_*) show on the phone too
   * tmux: a window that rang the bell is now bold, instead of tmux's

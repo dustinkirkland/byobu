@@ -27,17 +27,17 @@ the agent is busy: thinking, or running tools.
 it needs you: a permission to grant, a question to answer or a choice to make.
 .TP
 \fBfailed\fP
-it stopped on an error (an API error, a rate limit), and you haven't looked yet.
+it stopped on an error (an API error, a rate limit); your move.
 .TP
 \fBdone\fP
-it finished, and you haven't looked yet.
+it finished its turn; your move.
 .TP
 \fBidle\fP
-it is waiting at its prompt, and you have seen everything it did.
+it is waiting at its prompt, and there is nothing new for you.
 .PP
 \fIDETAIL\fP is a short reason, such as "approve Bash: make test"; it is shown by \fB\-\-list\fP and kept to one line of at most 80 characters. \fBclear\fP forgets the pane's agent. The pane is \fB$TMUX_PANE\fP (the one the command runs in) unless \fB\-\-pane\fP names another; \fB\-\-agent\fP names what runs there (otherwise "agent").
 
-A done or failed agent becomes idle as soon as you look at its window: when you switch to it, or straight away if it finished in the window a terminal is showing. A control-mode client, such as Trustmux's daemon or iTerm2's tmux integration, does not count as looking.
+An agent that reports through its hooks (\fB\-\-claude-hook\fP) stays done, or failed, until you answer it: whatever its last words were, it has handed the turn to you, and your next message (its next event) makes it working again. A done or failed state set by hand or from a script has no answer coming, so it becomes idle as soon as you look at its window instead: when you switch to it, or straight away if it finished in the window a terminal is showing. A control-mode client, such as Trustmux's daemon or iTerm2's tmux integration, does not count as looking.
 
 An agent that is killed, or crashes, never says it has gone. An agent reporting through its hooks (\fB\-\-claude-hook\fP) records the command its pane runs, such as \fBclaude\fP; once the pane runs something else (its shell, after the agent has died), the agent's state counts for nothing, here or on Trustmux, and it is cleared the next time its window is shown, or by \fB\-\-list\fP or \fB\-\-next\fP. (So does an agent that has handed its terminal to another program for a while, such as an editor Claude Code opened for you: its state comes back with its next step.) A state set by hand, or by a script, is kept until it is cleared.
 
@@ -138,7 +138,7 @@ blocked, with the tool and what it would run, edit or fetch as the detail. In au
 blocked, for a permission prompt, a question or a form. Claude's "waiting for your input" notification, which comes when it has sat idle a minute with nothing running, makes a Claude still marked working idle: a turn you interrupted ends without \fBStop\fP, and would otherwise look busy for ever. Other notifications change nothing.
 .TP
 \fBStop\fP
-done; or, when Claude's last message ends by asking you something (its last sentence ends in "?"), blocked, with that question as the detail, until you answer. Looking at its window doesn't clear that, as it does done.
+done, until you answer.
 .TP
 \fBStopFailure\fP
 failed, with the error as the detail.
@@ -153,7 +153,7 @@ The state is kept in each pane's user options, which any tmux format, script or 
   tmux list-panes \-a \-F '#{pane_id} #{@agent_state} #{@agent_detail}'
 .fi
 .PP
-\fB\-\-setup\fP installs the window list, the marks' options (only those you haven't set) and hooks that mark a window's done and failed agents seen when it is shown; byobu runs it once per tmux server, as it starts.
+\fB\-\-setup\fP installs the window list, the marks' options (only those you haven't set) and hooks that mark a window's done and failed states seen when it is shown (those set by hand or from a script); byobu runs it once per tmux server, as it starts.
 
 .SH SEE ALSO
 .PD 0

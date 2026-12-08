@@ -157,6 +157,8 @@ class TestTmuxAgentStates(unittest.TestCase):
         self.assertEqual(args[:4], ('if-shell', '-F', '-t', '%3'))
         self.assertIn('#{==:#{@agent_state},done}', args[4])
         self.assertIn('#{==:#{@agent_state},failed}', args[4])
+        # an agent's hooks clear its own done: only a script's is seen
+        self.assertIn('#{==:#{@agent_cmd},}', args[4])
         self.assertTrue(args[5].startswith('set -p -t %3 @agent_state idle ; set -p -t %3 @agent_since '))
 
 

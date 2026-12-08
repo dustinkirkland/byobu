@@ -354,11 +354,15 @@ def tmux_agent_states() -> dict[str, dict]:
 
 
 def tmux_mark_seen(pane_id: str) -> None:
-    """Someone looked at the pane on the phone: a done or failed agent there
-    has been seen (idle), as it is when a terminal shows its window. The
-    check and the set happen in one tmux command, so an agent that has since
-    started working again is left alone. pane_id must be _valid_tmux_id."""
-    cond = "#{||:#{==:#{@agent_state},done},#{==:#{@agent_state},failed}}"
+    """Someone looked at the pane on the phone: a done or failed state set
+    by hand or from a script there has been seen (idle), as it is when a
+    terminal shows its window. An agent reporting through its hooks
+    (@agent_cmd recorded) waits for your answer instead, and is left alone.
+    The check and the set happen in one tmux command, so an agent that has
+    since started working again is left alone too. pane_id must be
+    _valid_tmux_id."""
+    cond = ("#{&&:#{==:#{@agent_cmd},},"
+            "#{||:#{==:#{@agent_state},done},#{==:#{@agent_state},failed}}}")
     seen = (f"set -p -t {pane_id} @agent_state idle ; "
             f"set -p -t {pane_id} @agent_since {int(time.time())}")
     _tmux("if-shell", "-F", "-t", pane_id, cond, seen)

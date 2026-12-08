@@ -96,8 +96,8 @@ these that applies, most urgent first.
 |---|---|
 | `?` | an agent is blocked, waiting for you: a permission, a question, a choice |
 | `!` | a bell rang, in a window with no agent |
-| `✗` | an agent failed (an API error, a rate limit), not yet seen |
-| `◉` | an agent is done, not yet seen |
+| `✗` | an agent failed (an API error, a rate limit); your move |
+| `◉` | an agent finished its turn; your move |
 | `+` | new output since you last looked, in a window with no agent |
 | `~` | no output for a while (tmux's `monitor-silence`) |
 | `◐` | an agent is working; the mark turns `◐ ◓ ◑ ◒`, a step a second |
@@ -111,7 +111,8 @@ agent's pane in the picker says how long and why, for example "blocked
 When agents are blocked or failed, a chip in the status bar counts them
 ("? 2 need you"), and the app's icon shows the same count; tap the chip
 to go to the one that has waited longest, and again for the next.
-Opening a done or failed agent's pane marks it seen, here and in byobu.
+A coding agent's done or failed stays until you answer it; a script's
+clears when you open its pane, here or in byobu.
 "What the marks mean", in the picker and in the settings, shows this list
 in the app.
 

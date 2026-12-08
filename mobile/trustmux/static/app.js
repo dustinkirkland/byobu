@@ -740,8 +740,8 @@ const ALERT_DEFAULTS = { ...ALERT_MARKS };
 const ALERT_MEANINGS = {
   blocked: ['blocked', 'an agent is waiting for you: a permission, a question, a choice'],
   bell: ['bell', 'a bell rang, in a window with no agent'],
-  failed: ['failed', 'an agent stopped on an error; not yet seen'],
-  done: ['done', 'an agent finished; not yet seen'],
+  failed: ['failed', 'an agent stopped on an error; your move'],
+  done: ['done', 'an agent finished its turn; your move'],
   activity: ['new output', 'since you last looked, in a window with no agent'],
   silence: ['silence', 'no output for a while (tmux monitor-silence)'],
   working: ['working', 'an agent is busy'],
@@ -855,8 +855,9 @@ function updateAgentAttention() {
   } catch (_) {}
 }
 
-// Looking at a done or failed agent's pane on the phone has seen it, as a
-// terminal showing its window does: tell the daemon, once per state
+// Looking at a done or failed pane on the phone has seen it, as a terminal
+// showing its window does: tell the daemon, once per state. (It clears only
+// a script's; a coding agent's waits for your answer: see tmux_mark_seen.)
 let _seenSent = '';
 function markCurrentPaneSeen() {
   if (document.hidden) return;

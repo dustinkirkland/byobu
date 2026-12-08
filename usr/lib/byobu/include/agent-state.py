@@ -36,7 +36,6 @@ done and failed panes seen (idle).
 """
 
 import json
-import re
 import os
 import subprocess
 import sys
@@ -69,6 +68,10 @@ MARKS = (("blocked", "?"),        # an agent needs you
 _LIVE = "#{||:#{==:#{@agent_cmd},},#{==:#{@agent_cmd},#{pane_current_command}}}"
 _STALE = "#{!=:#{P:#{?%s,,x}},}" % _LIVE
 _STATES = "#{P:#{?%s,#{@agent_state},} }" % _LIVE
+# A done or failed pane that only looking at can clear: reported by hand or
+# from a script (no @agent_cmd); an agent's hooks clear their own
+_UNSEEN = ("#{!=:#{P:#{?#{==:#{@agent_cmd},},#{?#{||:#{==:#{@agent_state},done},"
+           "#{==:#{@agent_state},failed}},x,},}},}")
 _AGENT = "#{!=:#{P:#{?%s,#{@agent},}},}" % _LIVE
 
 
@@ -132,7 +135,7 @@ STATUS_FORMAT = ("#{E:@byobu_window_style}#I:#{?window_zoomed_flag,#[italics],}#
 # setup()'s hooks; an index of their own, so they don't replace anyone's
 HOOK_INDEX = 86
 SEEN_HOOKS = ("session-window-changed", "client-session-changed", "after-select-pane")
-SETUP_VERSION = "7"
+SETUP_VERSION = "8"
 
 
 def tmux(*args):
@@ -197,8 +200,11 @@ def set_state(pane, state, detail=None, agent=None, track=False, only_from=None)
         return
     if only_from is not None and cur["state"] not in only_from:
         return
-    if state in SEEN and shown(cur["window"]):
-        state = "idle"    # finished in front of someone: seen already
+    # A script's done or failed, in front of someone, has been seen. An
+    # agent reporting through its hooks (track, or @agent_cmd recorded)
+    # waits for your answer instead, which its next event will bring.
+    if state in SEEN and not (track or cur.get("cmd")) and shown(cur["window"]):
+        state = "idle"
     cmds = []
     if agent and agent != cur["agent"]:
         cmds.append(("set", "-p", "-t", pane, "@agent", arg(agent)))
@@ -266,8 +272,10 @@ def stale(cmd, running):
 
 
 def seen_window(window):
-    """A window shown in a client: its done and failed panes have been seen,
-    and its stale agents go."""
+    """A window shown in a client: its stale agents go, and the done and
+    failed panes of agents that report by hand or from a script have been
+    seen. An agent reporting through its hooks waits for your answer
+    instead: its done stays until its next event."""
     out = tmux("list-panes", "-t", window, "-F",
                "#{pane_id}\t#{@agent_state}\t#{@agent_cmd}\t#{pane_current_command}") or ""
     now = str(int(time.time()))
@@ -276,7 +284,7 @@ def seen_window(window):
         pane, state, cmd, running = (line.split("\t") + ["", "", ""])[:4]
         if stale(cmd, running):
             clear(pane)
-        elif state in SEEN:
+        elif state in SEEN and not cmd:
             cmds += [("set", "-p", "-t", pane, "@agent_state", "idle"),
                      ("set", "-p", "-t", pane, "@agent_since", now)]
     if cmds:
@@ -322,9 +330,9 @@ def setup():
     if (tmux("show-options", "-gqv", "@byobu_agent_setup") or "").strip() == SETUP_VERSION:
         return
     me = os.path.join(os.environ.get("BYOBU_PREFIX", "/usr"), "bin", "byobu-agent-state")
-    seen = ("if-shell -F '#{||:#{||:%s,%s},%s}' "
+    seen = ("if-shell -F '#{||:%s,%s}' "
             "\"run-shell -b '%s --seen-window #{window_id}'\""
-            % (_has("done"), _has("failed"), _STALE, me))
+            % (_UNSEEN, _STALE, me))
     cmds = [("set", "-g", "@byobu_window_mark", WINDOW_MARK),
             ("set", "-g", "@byobu_window_style", WINDOW_STYLE)]
     have = tmux("show-options", "-g") or ""
@@ -341,18 +349,6 @@ def setup():
         cmds.append(("set-hook", "-g", "%s[%d]" % (hook, HOOK_INDEX), seen))
     cmds.append(("set", "-g", "@byobu_agent_setup", SETUP_VERSION))
     run(cmds)
-
-
-def question(text):
-    """The question a message ends with, if it ends with one: its last
-    sentence, when that ends in "?" (markdown's closing marks aside)."""
-    lines = [l.strip() for l in (text or "").splitlines() if l.strip()]
-    if not lines:
-        return None
-    last = lines[-1].rstrip(" *_`'\")]>")
-    if not last.endswith("?"):
-        return None
-    return re.split(r"(?<=[.!?])\s+", last)[-1].lstrip(" *_`>#-")
 
 
 def claude_hook(event):
@@ -389,11 +385,8 @@ def claude_hook(event):
             return ("settle", None, "claude")
         return None    # the rest: no change
     if name == "Stop":
-        # A turn that ends asking you something waits for you, as a
-        # permission does, until you answer
-        q = question(event.get("last_assistant_message"))
-        if q:
-            return ("blocked", q, "claude")
+        # The turn is over and it's your move, whatever its last words were
+        # (a question, "let me know...", a summary): done until you answer
         return ("done", "", "claude")
     if name == "StopFailure":
         return ("failed", event.get("error") or "API error", "claude")

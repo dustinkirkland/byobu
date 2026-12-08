@@ -500,7 +500,7 @@ def set_agent(pane_id, state, detail="", ago=0):
 
 
 def clear_agent(pane_id):
-    for opt in ("@agent", "@agent_state", "@agent_since", "@agent_detail"):
+    for opt in ("@agent", "@agent_state", "@agent_since", "@agent_detail", "@agent_cmd"):
         sh("tmux", "set", "-pu", "-t", pane_id, opt, check=False)
 
 
@@ -597,6 +597,17 @@ def looking_at_a_done_pane_on_the_phone_marks_it_seen(ui, p0, p1):
         ui.tap("#btn-next")
         wait_output(ui, p1.banner)
         wait_tmux(a1, "#{@agent_state}", "idle")
+        ui.tap("#btn-prev")
+        wait_output(ui, p0.banner)
+        # A coding agent reporting through its hooks (its command recorded)
+        # waits for your answer: opening its pane leaves it done
+        set_agent(a1, "done")
+        sh("tmux", "set", "-p", "-t", a1, "@agent_cmd", tmux_fmt(a1, "#{pane_current_command}"))
+        ui.tap("#btn-next")
+        wait_output(ui, p1.banner)
+        time.sleep(2.5)                 # a topology poll or more
+        if tmux_fmt(a1, "#{@agent_state}") != "done":
+            raise AssertionError("an agent's done should wait for an answer, not a look")
         ui.tap("#btn-prev")
         wait_output(ui, p0.banner)
     finally:
