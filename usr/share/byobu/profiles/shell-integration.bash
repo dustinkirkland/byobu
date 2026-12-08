@@ -37,11 +37,70 @@
 # renders OSC 8 links as clickable regardless of where they came from, and
 # there's no separate opt-in for shell-side hyperlink emission yet.
 
+# Commands report what they're doing as coding agents do, for byobu's window
+# list and Trustmux (byobu-agent-state(1)): while one runs, its pane is
+# working (the turning mark); one that ran $BYOBU_LONG_COMMAND seconds (10)
+# or more ends done, or failed on a non-zero exit, until you look at its
+# window; a shorter one, or one you interrupted, leaves nothing behind. One
+# tmux command as a command starts and one as it ends, and tmux itself does
+# the sums: no other process, but byobu-agent-state, in the background,
+# after a long one. What you sit inside of -- an editor, a pager, ssh, top,
+# a coding agent with its own hooks -- isn't work in progress, and is left
+# out: $BYOBU_INTERACTIVE_COMMANDS, the commands (first words) to leave out.
+__byobu_interactive="vi vim nvim view emacs nano micro hx less more most man info ssh mosh telnet top htop btop atop watch tmux byobu screen claude codex gemini aider python python3 ipython bpython node irb psql mysql sqlite3 redis-cli mongosh"
+
+# A command you sit inside of: you're here, so the last command's done or
+# failed (the shell's own, not an agent's) has been seen
+__byobu_agent_clear() {
+	local p=$TMUX_PANE
+	tmux if-shell -F -t "$p" "#{==:#{@agent},shell}" \
+		"set -pu -t $p @agent ; set -pu -t $p @agent_state ; set -pu -t $p @agent_since ; set -pu -t $p @agent_detail" \
+		>/dev/null 2>&1
+}
+
+# $1: the command line
+__byobu_agent_start() {
+	[ -n "$TMUX_PANE" ] || return 0
+	local now cmd=$1 w words first=1
+	read -ra words <<< "$cmd"    # split, but never globbed
+	# the first word of each command on the line ("make | less" too)
+	for w in "${words[@]}"; do
+		case "$w" in "|"|"||"|"&&"|";"|"&"|"|&") first=1; continue ;; esac
+		[ -n "$first" ] || continue
+		case "$w" in *=*|sudo|doas|exec|time|nice|command|builtin|env) continue ;; esac
+		case " ${BYOBU_INTERACTIVE_COMMANDS-$__byobu_interactive} " in *" ${w##*/} "*) __byobu_agent_clear; return 0 ;; esac
+		first=
+	done
+	printf -v now '%(%s)T' -1
+	cmd=${cmd//[$'\001'-$'\037'$'\177']/ }
+	cmd=${cmd:0:80}
+	while [ "${cmd%;}" != "$cmd" ]; do cmd=${cmd%;}; done    # tmux's separator
+	tmux set -p -t "$TMUX_PANE" @agent shell \; set -p -t "$TMUX_PANE" @agent_state working \; \
+		set -p -t "$TMUX_PANE" @agent_since "$now" \; set -pu -t "$TMUX_PANE" @agent_cmd \; \
+		set -p -t "$TMUX_PANE" @agent_detail "${cmd:-command}" >/dev/null 2>&1
+}
+
+# $1: the command's exit status
+__byobu_agent_end() {
+	[ -n "$TMUX_PANE" ] || return 0
+	local now st=done long=${BYOBU_LONG_COMMAND:-10} p=$TMUX_PANE
+	printf -v now '%(%s)T' -1
+	[ "$1" = 0 ] || st=failed
+	[ "$1" = 130 ] && st=x    # interrupted (Ctrl-C): you're right there
+	case "$long" in ''|*[!0-9]*) long=10 ;; esac
+	tmux if-shell -F -t "$p" "#{&&:#{==:#{@agent},shell},#{==:#{@agent_state},working}}" \
+		"if-shell -F -t $p '#{&&:#{!=:$st,x},#{e|>=:#{e|-:$now,#{@agent_since}},$long}}' \
+			\"run-shell -b 'byobu-agent-state --pane $p --agent shell $st'\" \
+			\"set -pu -t $p @agent ; set -pu -t $p @agent_state ; set -pu -t $p @agent_since ; set -pu -t $p @agent_detail\"" \
+		>/dev/null 2>&1
+}
+
 __byobu_osc133_precmd() {
 	# Must be the very first statement: subshells later in this function
 	# (or in whatever PROMPT_COMMAND was chained after it) would otherwise
 	# clobber $? before we capture the real command's exit status.
 	local _exit=$?
+	__byobu_agent_end "$_exit"
 	# BEL (\a), not ST (ESC \\), terminates these: ST's second byte is a
 	# literal backslash, which collides with bash's own \[ \] PS1 parser
 	# when the B marker (below) sits inside PS1 -- \\ right before the
@@ -53,6 +112,12 @@ __byobu_osc133_precmd() {
 
 __byobu_osc133_preexec() {
 	printf '\033]133;C\a'
+	# PS0 runs this in a subshell, with the command line already history's
+	# last; HISTCONTROL=ignorespace can leave it out, so it's only a label
+	local h
+	h=$(HISTTIMEFORMAT= builtin history 1)
+	[[ $h =~ ^[[:space:]]*[0-9]+\*?[[:space:]]+(.*)$ ]] && h=${BASH_REMATCH[1]}
+	__byobu_agent_start "$h"
 }
 
 case "$PROMPT_COMMAND" in

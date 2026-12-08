@@ -53,6 +53,14 @@ byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
     is cleared when its window is next shown; and a turn you
     interrupted, which ends without Claude's Stop, settles to idle once
     Claude has been idle a minute
+  * shell integration: your commands report what they are doing as
+    coding agents do, for byobu's window list and the phone: the turning
+    mark while one runs, then ◉ done, or ✗ failed on a non-zero exit,
+    for one that ran 10 seconds or more ($BYOBU_LONG_COMMAND), until you
+    look at its window. A short command, or one you interrupt, leaves
+    nothing; editors, pagers, ssh, top and coding agents with hooks of
+    their own are left out ($BYOBU_INTERACTIVE_COMMANDS). One tmux
+    command as a command starts and one as it ends, no other process
   * trustmux: the phone shows what your coding agents are doing, with the
     same marks as byobu's window list (? needs you, ✗ failed, ◉ done,
     ◐ working, turning as it does there, and tmux's ! bell, + activity,

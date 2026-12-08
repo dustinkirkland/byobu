@@ -909,6 +909,9 @@ rm -rf "$_tmp"; unset _tmp _cachepath
 # which wouldn't propagate back out of one. Safe to leave PS1/PROMPT_COMMAND/
 # PS0 set afterward -- this is the last section before Results.
 
+# (and no tmux pane: the commands-as-agents half of it talks to tmux,
+# which a test must never do outside its own private server)
+unset TMUX TMUX_PANE
 PS1="myprompt\$ "
 unset PROMPT_COMMAND PS0
 . "${BYOBU_PREFIX}/share/byobu/profiles/shell-integration.bash"
@@ -1646,6 +1649,42 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	assert_true "agent-state: the seen hook runs for a window with a stale agent" \
 		"_t show-hooks -g session-window-changed | grep -q '@agent_cmd'"
 
+	# A shell with byobu's shell integration reports its commands as agents
+	# report their turns (BYOBU_LONG_COMMAND=2 here: tmux counts whole seconds,
+	# so a short one can measure 1, and 3s is surely long). tmux's
+	# run-shell finds byobu-agent-state on the server's PATH.
+	if command -v bash >/dev/null 2>&1 && bash -c 'printf -v x "%(%s)T" -1' 2>/dev/null; then
+		_t set-environment -g PATH "$_as_prefix/bin:$PATH"
+		_t new-window -d -t t:5 -n sh "env BYOBU_LONG_COMMAND=2 BYOBU_INTERACTIVE_COMMANDS=cat PATH='$_as_prefix/bin:$PATH' bash --rcfile '$BYOBU_PREFIX/share/byobu/profiles/shell-integration.bash' -i"
+		_s=$(_t display -p -t t:5 '#{pane_id}')
+		_sh() { _t send-keys -t "$_s" "$1" Enter; }
+		_shst() { _opt "$_s" '#{@agent}|#{@agent_state}|#{@agent_detail}'; }
+		_until() { _i=0; while [ "$(_shst)" != "$1" ] && [ $_i -lt 100 ]; do sleep 0.1; _i=$((_i + 1)); done; }
+		_until '||'
+		_sh 'sleep 3'
+		_until 'shell|working|sleep 3'
+		assert_eq "agent-state: a shell command running is working" "$(_shst)" "shell|working|sleep 3"
+		_until 'shell|done|sleep 3'
+		assert_eq "agent-state: ... a long one ends done (its window not shown)" "$(_shst)" "shell|done|sleep 3"
+		_sh 'true'
+		_until '||'
+		assert_eq "agent-state: a short one leaves nothing" "$(_shst)" "||"
+		_sh 'sleep 3; false'
+		_until 'shell|failed|sleep 3; false'
+		assert_eq "agent-state: a long one that fails ends failed" "$(_shst)" "shell|failed|sleep 3; false"
+		# into a pager (an interactive command: cat, here): not work, and
+		# you're at that shell, so the last one's failed has been seen
+		_sh 'sleep 3 | cat'
+		_until '||'
+		assert_eq "agent-state: an interactive command (a pager) isn't work, and clears the last" "$(_shst)" "||"
+		sleep 3
+		assert_eq "agent-state: ... nor done when it ends" "$(_shst)" "||"
+		_t kill-window -t t:5
+		unset -f _sh _shst _until
+	else
+		echo "  SKIP: agent-state: no bash 4.2+ for the shell integration's commands"
+	fi
+
 	_hook "$_p1" '{"hook_event_name":"SessionEnd","reason":"other"}'
 	assert_eq "agent-state: SessionEnd clears the pane" "$(_opt "$_p1" '#{@agent}#{@agent_state}#{@agent_since}')" ""
 	assert_eq "agent-state: ... activity stays off while another agent is there" \
@@ -1658,7 +1697,7 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	_t kill-server
 	unset TMUX
 	unset -f _t _as _hook _opt
-	unset _sock _p0 _p1 _p2 _p3 _i _m _n _spun _q
+	unset _sock _p0 _p1 _p2 _p3 _i _m _n _spun _q _s
 fi
 unset -f _ccrun _cchooks
 fi

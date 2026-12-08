@@ -62,7 +62,7 @@ a bell rang in the window (tmux's \fBmonitor-bell\fP). Bold. A window that holds
 an agent \fBfailed\fP. Bold.
 .TP
 \fB\[u25C9]\fP
-an agent is \fBdone\fP. Bold. (Later, a long command finishing while you were away will show this too.)
+an agent is \fBdone\fP, or a long shell command finished while you were away (see \fBSHELL COMMANDS\fP). Bold.
 .TP
 \fB+\fP
 new output since you last looked (tmux's \fBmonitor-activity\fP). Bold. A window that holds an agent does not count activity: an agent prints output all the time, so byobu turns \fBmonitor-activity\fP off there until the last agent in the window clears.
@@ -145,6 +145,9 @@ failed, with the error as the detail.
 .TP
 \fBSessionEnd\fP
 clear.
+
+.SH SHELL COMMANDS
+With byobu's shell integration (\fBbyobu-enable-shell-integration\fP(1)), bash and zsh report your commands the same way, as the agent \fBshell\fP: working while a command runs, then done, or failed on a non-zero exit, when it ran \fB$BYOBU_LONG_COMMAND\fP seconds (10) or more; a shorter command, or one you interrupted, leaves nothing. Unlike a coding agent's, a command's done or failed clears when you look at its window (and straight away if it finished in front of you): leaving a program you were using is no news. Editors, pagers, \fBssh\fP, \fBtop\fP and coding agents with hooks of their own are left out (\fB$BYOBU_INTERACTIVE_COMMANDS\fP replaces that list).
 
 .SH TMUX OPTIONS
 The state is kept in each pane's user options, which any tmux format, script or tool can read: \fB@agent\fP (claude, codex, ...), \fB@agent_state\fP, \fB@agent_since\fP (seconds since the epoch), \fB@agent_detail\fP and \fB@agent_cmd\fP (the command the agent's pane ran, when its hooks reported). For example:
