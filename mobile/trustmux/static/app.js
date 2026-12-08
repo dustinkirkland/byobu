@@ -567,6 +567,7 @@ function connect() {
       sessions = msg.data || [];
       if (msg.new_session) forcedSessionId = msg.new_session;
       if (msg.new_pane) forcedPaneId = msg.new_pane;
+      if (msg.marks) applyMarks(msg.marks);
       rebuildPaneTree();
       updateAgentAttention();
       markCurrentPaneSeen();
@@ -734,6 +735,7 @@ const ALERT_MARKS = {
   blocked: '?', bell: '!', failed: '\u2717', done: '\u25c9',
   activity: '+', silence: '~', working: '\u25d0', idle: '-',
 };
+const ALERT_DEFAULTS = { ...ALERT_MARKS };
 // What each mark means, for the legend (showMarksLegend)
 const ALERT_MEANINGS = {
   blocked: ['blocked', 'an agent is waiting for you: a permission, a question, a choice'],
@@ -746,12 +748,31 @@ const ALERT_MEANINGS = {
   idle: ['idle', 'nothing to report'],
 };
 // A working agent's mark spins as it does in byobu's window list: a
-// half-filled circle turning clockwise, a frame a second, on the server's clock so it keeps step
-// with the desktop. It turns here, in the page: nothing more on the wire.
+// half-filled circle turning clockwise, a frame a second, on the server's
+// clock so it keeps step with the desktop. It turns here, in the page:
+// nothing more on the wire.
 const SPIN = ['\u25d0', '\u25d3', '\u25d1', '\u25d2'];
+let _spinning = true;
 
 function spinFrame() {
+  if (!_spinning) return ALERT_MARKS.working;
   return SPIN[Math.floor((Date.now() + _serverOffset) / 1000) % SPIN.length];
+}
+
+// The marks byobu's window list uses, as set in tmux (@byobu_mark_*: the
+// daemon sends those set): a tmux.conf's own marks show here too. As in
+// byobu, the working mark spins only as its four default frames; anything
+// else stands still.
+function applyMarks(marks) {
+  for (const a of ALERTS) {
+    const v = marks && typeof marks[a] === 'string' ? marks[a] : null;
+    if (a === 'working') {
+      _spinning = !v || v === SPIN.join('');
+      ALERT_MARKS.working = _spinning ? SPIN[0] : v;
+    } else {
+      ALERT_MARKS[a] = v || ALERT_DEFAULTS[a];
+    }
+  }
 }
 
 setInterval(() => {

@@ -364,6 +364,27 @@ def tmux_mark_seen(pane_id: str) -> None:
     _tmux("if-shell", "-F", "-t", pane_id, cond, seen)
 
 
+# byobu's window marks (byobu-agent-state(1)), which a tmux.conf can change:
+# the page draws the same ones. A mark is a few characters at most.
+_MARK_NAMES = ("blocked", "bell", "failed", "done", "activity", "silence", "working", "idle")
+_MARK_FMT = "\t".join("#{@byobu_mark_%s}" % n for n in _MARK_NAMES)
+_MARK_MAX = 8
+
+
+def tmux_marks() -> dict[str, str]:
+    """{name: mark} for each of byobu's marks set in tmux (global options,
+    which a session's format sees); unset ones are left out, and the page
+    keeps its own."""
+    raw = _tmux("list-sessions", "-F", _MARK_FMT)
+    line = raw.splitlines()[0] if raw else ""
+    marks = {}
+    for name, value in zip(_MARK_NAMES, line.split("\t")):
+        value = "".join(c for c in value if c.isprintable() and not c.isspace())
+        if value and len(value) <= _MARK_MAX:
+            marks[name] = value
+    return marks
+
+
 def tmux_list_sessions() -> list[dict]:
     raw = _tmux("list-sessions", "-F",
                 "#{session_id}\t#{session_name}\t#{session_attached}")
@@ -1585,22 +1606,26 @@ class WsHandler(tornado.websocket.WebSocketHandler):
 
     async def _send_sessions(self):
         sessions = await asyncio.to_thread(tmux_list_sessions)
-        await self._send_wait({"type": "sessions", "data": sessions})
+        marks = await asyncio.to_thread(tmux_marks)
+        await self._send_wait({"type": "sessions", "data": sessions, "marks": marks})
 
     async def _poll_topology(self):
+        # The marks ride along, so a tmux.conf's change reaches the page too
         try:
             sessions = await asyncio.to_thread(tmux_list_sessions)
-            last = json.dumps(sessions, sort_keys=True)
+            marks = await asyncio.to_thread(tmux_marks)
+            last = json.dumps([sessions, marks], sort_keys=True)
         except Exception:
             last = None
         while True:
             await asyncio.sleep(2)
             try:
                 sessions = await asyncio.to_thread(tmux_list_sessions)
-                key = json.dumps(sessions, sort_keys=True)
+                marks = await asyncio.to_thread(tmux_marks)
+                key = json.dumps([sessions, marks], sort_keys=True)
                 if key != last:
                     last = key
-                    await self._send_wait({"type": "sessions", "data": sessions})
+                    await self._send_wait({"type": "sessions", "data": sessions, "marks": marks})
             except asyncio.CancelledError:
                 raise
             except Exception:

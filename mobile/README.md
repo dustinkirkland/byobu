@@ -117,7 +117,8 @@ in the app.
 
 Agents report what they are doing with `byobu-agent-state`; for Claude
 Code, `byobu-enable-agent-hooks` sets that up. See
-`man byobu-agent-state` for the details, and how to change the marks.
+`man byobu-agent-state` for the details, and how to change the marks:
+marks you set in tmux (`set -g @byobu_mark_blocked ...`) show here too.
 
 ### A different port
 

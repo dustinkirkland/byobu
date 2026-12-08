@@ -96,6 +96,25 @@ class TestValidTmuxId(unittest.TestCase):
 # tmux output parsing
 # ---------------------------------------------------------------------------
 
+class TestTmuxMarks(unittest.TestCase):
+    def _run(self, output):
+        with patch.object(bm, '_tmux', return_value=output):
+            return bm.tmux_marks()
+
+    def test_byobu_s_marks_as_set_in_tmux(self):
+        out = '?\t!\t\u2717\t\u25c9\t+\t~\t\u25d0\u25d3\u25d1\u25d2\t-\n?\t!\t\u2717\t\u25c9\t+\t~\tW\t-\n'
+        self.assertEqual(self._run(out), {
+            'blocked': '?', 'bell': '!', 'failed': '\u2717', 'done': '\u25c9',
+            'activity': '+', 'silence': '~', 'working': '\u25d0\u25d3\u25d1\u25d2', 'idle': '-'})
+
+    def test_unset_long_or_unprintable_marks_are_left_out(self):
+        out = '\tB\t\x1b[31m\t' + 'x' * 9 + '\t\t\t\t\n'
+        self.assertEqual(self._run(out), {'bell': 'B', 'failed': '[31m'})
+
+    def test_no_tmux_no_marks(self):
+        self.assertEqual(self._run(''), {})
+
+
 class TestTmuxAgentStates(unittest.TestCase):
     def _run(self, output):
         with patch.object(bm, '_tmux', return_value=output):

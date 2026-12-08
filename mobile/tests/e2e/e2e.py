@@ -643,6 +643,36 @@ def tmux_alerts_mark_windows_as_byobu_does(ui, p0, p1):
 
 
 @scenario
+def marks_set_in_tmux_show_on_the_phone(ui, p0, p1):
+    a0 = tmux_fmt("e2e.0", "#{pane_id}")
+    try:
+        sh("tmux", "set", "-g", "@byobu_mark_blocked", "B")
+        sh("tmux", "set", "-g", "@byobu_mark_working", "W")
+        set_agent(a0, "blocked", "approve Bash: make test")
+        wait_text(ui, "#agent-chip", "B 1 needs you")
+        wait_text(ui, "#ctx-name .ctx-seg-mark", "B")
+        # a working mark of its own stands still, as in byobu
+        set_agent(a0, "working")
+        wait_text(ui, "#ctx-name .ctx-seg-mark", "W")
+        time.sleep(1.5)
+        if ui.locator("#ctx-name .ctx-seg-mark").inner_text() != "W":
+            raise AssertionError("a working mark of one's own should stand still")
+        # unset again, the page's own come back (and the spinning)
+        sh("tmux", "set", "-gu", "@byobu_mark_blocked")
+        sh("tmux", "set", "-gu", "@byobu_mark_working")
+        wait_until(lambda: ui.locator("#ctx-name .ctx-seg-mark").inner_text()
+                   in "\u25d0\u25d3\u25d1\u25d2", "the default working mark to come back")
+        set_agent(a0, "blocked", "again")
+        wait_text(ui, "#agent-chip", "? 1 needs you")
+    finally:
+        sh("tmux", "set", "-gu", "@byobu_mark_blocked", check=False)
+        sh("tmux", "set", "-gu", "@byobu_mark_working", check=False)
+        clear_agent(a0)
+        close_picker(ui)
+        back_to_p0(ui, p0)
+
+
+@scenario
 def the_marks_legend_explains_every_mark(ui, p0, p1):
     try:
         ui.tap("#ctx-name .ctx-seg-window")
