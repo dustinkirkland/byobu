@@ -1710,6 +1710,15 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 			_i=0
 			while [ -n "$(_t show -gv @byobu_watch)" ] && [ $_i -lt 100 ]; do sleep 0.1; _i=$((_i + 1)); done
 			assert_eq "agent-state: the watcher goes once nothing runs" "$(_t show -gv @byobu_watch)" ""
+			# A watcher killed can't clear its mark: a stale one (a pid gone,
+			# no pulse) must not keep the next command from being watched
+			_t set -g @byobu_watch 2147483646 \; set -g @byobu_watch_at 1
+			_sh 'head -n1'
+			_until 'shell|blocked|waiting for input: head -n1'
+			assert_eq "agent-state: a dead watcher's mark doesn't stop a new one" \
+				"$(_shst)" "shell|blocked|waiting for input: head -n1"
+			_sh 'typed'
+			_until '||'
 		else
 			echo "  SKIP: agent-state: this kernel doesn't show what a process sleeps in"
 		fi

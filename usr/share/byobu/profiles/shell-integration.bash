@@ -78,7 +78,8 @@ __byobu_agent_start() {
 	tmux set -p -t "$TMUX_PANE" @agent shell \; set -p -t "$TMUX_PANE" @agent_state working \; \
 		set -p -t "$TMUX_PANE" @agent_since "$now" \; set -pu -t "$TMUX_PANE" @agent_cmd \; \
 		set -p -t "$TMUX_PANE" @agent_detail "${cmd:-command}" \; set -pu -t "$TMUX_PANE" @agent_waiting \; \
-		if-shell -F '#{==:#{@byobu_watch},}' "run-shell -b 'byobu-agent-state --watch'" >/dev/null 2>&1
+		if-shell -F "#{||:#{==:#{@byobu_watch},},#{&&:#{!=:#{@byobu_watch},off},#{e|>:#{e|-:$now,#{@byobu_watch_at}},10}}}" \
+			"run-shell -b 'byobu-agent-state --watch'" >/dev/null 2>&1
 }
 
 # $1: the command's exit status

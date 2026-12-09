@@ -469,7 +469,10 @@ def _reads_tty(pid, tty):
 
 
 def _password_mode(tty):
-    """Is TTY set as for a password: echo off, line by line?"""
+    """Is TTY set as for a password: echo off? (Not "line by line" too:
+    sudo-rs, Ubuntu's sudo, reads a character at a time to echo each as a
+    "*".) Only asked of a process we can't see, which an editor or pager
+    in raw mode isn't, unless run as root, and those are left out anyway."""
     import termios
     try:
         fd = os.open(tty, os.O_RDONLY | os.O_NOCTTY | os.O_NONBLOCK)
@@ -481,7 +484,7 @@ def _password_mode(tty):
         return False
     finally:
         os.close(fd)
-    return not (lflag & termios.ECHO) and bool(lflag & termios.ICANON)
+    return not (lflag & termios.ECHO)
 
 
 def waiting_for_input(pane_pid, tty, groups):
@@ -499,6 +502,61 @@ def waiting_for_input(pane_pid, tty, groups):
     return hidden and _password_mode(tty)
 
 
+_WATCH_BUSY = [False]    # did the last look find a shell command running?
+
+
+def _watch_once(every, after, seen, failed):
+    """One look (see watch()); the count of tmux failures in a row."""
+    # @byobu_watch_at, its pulse: the shell starts another watcher
+    # when it stops (a watcher killed can't clear @byobu_watch)
+    out = tmux("set", "-g", "@byobu_watch_at", str(int(time.time())), ";",
+               "list-panes", "-a", "-F",
+               "#{pane_id}\t#{pane_tty}\t#{pane_pid}\t#{@agent}\t#{@agent_state}\t"
+               "#{@agent_since}\t#{@agent_waiting}\t#{@agent_detail}")
+    if out is None:
+        return failed + 1    # a busy server can time out once
+    failed = 0
+    rows = [(l.split("\t") + [""] * 8)[:8] for l in out.splitlines()]
+    rows = [r for r in rows if r[3] == "shell" and r[4] in ("working", "blocked")]
+    _WATCH_BUSY[0] = bool(rows)
+    groups = _groups() if rows else {}
+    now = time.time()
+    for pane, tty, pid, _, state, since, mine, detail in rows:
+        if state == "blocked" and not mine:
+            continue                         # someone else's question
+        try:
+            long_enough = now - int(since) >= after
+        except ValueError:
+            long_enough = False
+        waiting = long_enough and waiting_for_input(pid, tty, groups)
+        if waiting and state == "working":
+            if pane in seen:
+                # the marker holds the detail it replaces ("-": none)
+                run([("set", "-p", "-t", pane, "@agent_waiting", arg(detail or "-")),
+                     ("set", "-p", "-t", pane, "@agent_state", "blocked"),
+                     ("set", "-p", "-t", pane, "@agent_detail",
+                      arg(clean("%s: %s" % (WAITING, detail)) if detail else WAITING))])
+            seen.add(pane)
+        elif not waiting:
+            seen.discard(pane)
+            if state == "blocked":
+                back = "" if mine == "-" else mine
+                run([("set", "-pu", "-t", pane, "@agent_waiting"),
+                     ("set", "-p", "-t", pane, "@agent_state", "working"),
+                     ("set", "-p", "-t", pane, "@agent_detail", arg(back)) if back
+                     else ("set", "-pu", "-t", pane, "@agent_detail")])
+    return failed
+
+
+def _look(every, after, seen, failed):
+    """_watch_once(), never raising: whatever it was, it mustn't end the
+    watcher; it counts as a failure."""
+    try:
+        return _watch_once(every, after, seen, failed)
+    except Exception:
+        return failed + 1
+
+
 def watch():
     """The watcher (see above): until a minute passes with no shell command
     running, or the tmux server goes."""
@@ -508,54 +566,40 @@ def watch():
     other = (tmux("show-options", "-gqv", "@byobu_watch") or "").strip()
     if other.isdigit() and other != str(os.getpid()):
         try:
-            os.kill(int(other), 0)
-            return                                   # one is running already
+            with open("/proc/%s/cmdline" % other, "rb") as f:
+                if b"--watch" in f.read():
+                    return                           # one is running already
         except OSError:
-            pass
+            pass                                     # gone: take over
     tmux("set", "-g", "@byobu_watch", str(os.getpid()))
+    me = str(os.getpid())
     every = _env_float("BYOBU_WATCH_EVERY", 2.0)
     after = _env_float("BYOBU_WATCH_AFTER", 3.0)
     linger = _env_float("BYOBU_WATCH_IDLE", 60.0)
-    idle, seen = 0.0, set()
+    idle, seen, failed = 0.0, set(), 0
     try:
-        while idle < linger:
-            out = tmux("list-panes", "-a", "-F",
-                       "#{pane_id}\t#{pane_tty}\t#{pane_pid}\t#{@agent}\t#{@agent_state}\t"
-                       "#{@agent_since}\t#{@agent_waiting}\t#{@agent_detail}")
-            if out is None:
-                return                               # the server is gone
-            rows = [(l.split("\t") + [""] * 8)[:8] for l in out.splitlines()]
-            rows = [r for r in rows if r[3] == "shell" and r[4] in ("working", "blocked")]
-            idle = idle + every if not rows else 0.0
-            groups = _groups() if rows else {}
-            now = time.time()
-            for pane, tty, pid, _, state, since, mine, detail in rows:
-                if state == "blocked" and not mine:
-                    continue                         # someone else's question
-                try:
-                    long_enough = now - int(since) >= after
-                except ValueError:
-                    long_enough = False
-                waiting = long_enough and waiting_for_input(pid, tty, groups)
-                if waiting and state == "working":
-                    if pane in seen:
-                        # the marker holds the detail it replaces ("-": none)
-                        run([("set", "-p", "-t", pane, "@agent_waiting", arg(detail or "-")),
-                             ("set", "-p", "-t", pane, "@agent_state", "blocked"),
-                             ("set", "-p", "-t", pane, "@agent_detail",
-                              arg(clean("%s: %s" % (WAITING, detail)) if detail else WAITING))])
-                    seen.add(pane)
-                elif not waiting:
-                    seen.discard(pane)
-                    if state == "blocked":
-                        back = "" if mine == "-" else mine
-                        run([("set", "-pu", "-t", pane, "@agent_waiting"),
-                             ("set", "-p", "-t", pane, "@agent_state", "working"),
-                             ("set", "-p", "-t", pane, "@agent_detail", arg(back)) if back
-                             else ("set", "-pu", "-t", pane, "@agent_detail")])
+        while True:
+            if idle >= linger:
+                # Going: clear the mark first, so a command starting from now
+                # on starts another watcher; then one last look, for one that
+                # started just before (its shell saw this watcher, and
+                # started none). Busy: stay, unless another has taken over.
+                tmux("set", "-gu", "@byobu_watch")
+                _look(every, after, seen, 0)
+                if not _WATCH_BUSY[0]:
+                    return
+                other = (tmux("show-options", "-gqv", "@byobu_watch") or "").strip()
+                if other and other != me:
+                    return
+                tmux("set", "-g", "@byobu_watch", me)
+                idle = 0.0
+            failed = _look(every, after, seen, failed)
+            if failed >= 5:
+                return           # the server is gone (it fails every time)
+            idle = idle + every if failed == 0 and not _WATCH_BUSY[0] else 0.0
             time.sleep(every)
     finally:
-        if (tmux("show-options", "-gqv", "@byobu_watch") or "").strip() == str(os.getpid()):
+        if (tmux("show-options", "-gqv", "@byobu_watch") or "").strip() == me:
             tmux("set", "-gu", "@byobu_watch")
 
 
