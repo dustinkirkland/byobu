@@ -453,14 +453,21 @@ def _groups():
 
 
 def _reads_tty(pid, tty):
-    """Is PID asleep reading TTY (see above)? None: not ours to see."""
+    """Is PID asleep reading TTY (see above)? None: not ours to see (then
+    whatever state it's caught in: sudo-rs, reading a character at a time
+    with a timeout, is sometimes caught awake)."""
+    try:
+        fds = [os.readlink("/proc/%s/fd/%s" % (pid, n)) for n in os.listdir("/proc/%s/fd" % pid)]
+    except PermissionError:
+        return None
+    except OSError:
+        return False                         # gone
     f = _stat_fields(pid)
     if not f or f[0] != "S":
         return False                         # running, stopped, or gone
     try:
         with open("/proc/%s/wchan" % pid) as w:
             wchan = w.read().strip()
-        fds = [os.readlink("/proc/%s/fd/%s" % (pid, n)) for n in os.listdir("/proc/%s/fd" % pid)]
     except OSError:
         return None
     if wchan in ("", "0"):
@@ -505,7 +512,7 @@ def waiting_for_input(pane_pid, tty, groups):
 _WATCH_BUSY = [False]    # did the last look find a shell command running?
 
 
-def _watch_once(every, after, seen, failed):
+def _watch_once(every, after, seen, cleared, failed):
     """One look (see watch()); the count of tmux failures in a row."""
     # @byobu_watch_at, its pulse: the shell starts another watcher
     # when it stops (a watcher killed can't clear @byobu_watch)
@@ -529,6 +536,8 @@ def _watch_once(every, after, seen, failed):
         except ValueError:
             long_enough = False
         waiting = long_enough and waiting_for_input(pid, tty, groups)
+        if waiting:
+            cleared.discard(pane)
         if waiting and state == "working":
             if pane in seen:
                 # the marker holds the detail it replaces ("-": none)
@@ -539,6 +548,12 @@ def _watch_once(every, after, seen, failed):
             seen.add(pane)
         elif not waiting:
             seen.discard(pane)
+            # back to working on the second look in a row, as it came: one
+            # look that catches it awake mustn't flicker the mark
+            if state == "blocked" and pane not in cleared:
+                cleared.add(pane)
+                continue
+            cleared.discard(pane)
             if state == "blocked":
                 back = "" if mine == "-" else mine
                 run([("set", "-pu", "-t", pane, "@agent_waiting"),
@@ -548,11 +563,11 @@ def _watch_once(every, after, seen, failed):
     return failed
 
 
-def _look(every, after, seen, failed):
+def _look(every, after, seen, cleared, failed):
     """_watch_once(), never raising: whatever it was, it mustn't end the
     watcher; it counts as a failure."""
     try:
-        return _watch_once(every, after, seen, failed)
+        return _watch_once(every, after, seen, cleared, failed)
     except Exception:
         return failed + 1
 
@@ -576,7 +591,7 @@ def watch():
     every = _env_float("BYOBU_WATCH_EVERY", 2.0)
     after = _env_float("BYOBU_WATCH_AFTER", 3.0)
     linger = _env_float("BYOBU_WATCH_IDLE", 60.0)
-    idle, seen, failed = 0.0, set(), 0
+    idle, seen, cleared, failed = 0.0, set(), set(), 0
     try:
         while True:
             if idle >= linger:
@@ -585,7 +600,7 @@ def watch():
                 # started just before (its shell saw this watcher, and
                 # started none). Busy: stay, unless another has taken over.
                 tmux("set", "-gu", "@byobu_watch")
-                _look(every, after, seen, 0)
+                _look(every, after, seen, cleared, 0)
                 if not _WATCH_BUSY[0]:
                     return
                 other = (tmux("show-options", "-gqv", "@byobu_watch") or "").strip()
@@ -593,7 +608,7 @@ def watch():
                     return
                 tmux("set", "-g", "@byobu_watch", me)
                 idle = 0.0
-            failed = _look(every, after, seen, failed)
+            failed = _look(every, after, seen, cleared, failed)
             if failed >= 5:
                 return           # the server is gone (it fails every time)
             idle = idle + every if failed == 0 and not _WATCH_BUSY[0] else 0.0
