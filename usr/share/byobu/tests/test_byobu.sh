@@ -969,6 +969,27 @@ assert_true "osc133 bash: chains onto an existing PS1 rather than replacing it" 
 
 unset PS1 PROMPT_COMMAND PS0 rendered expected out want prompt_command_before ps1_before
 
+# byobu's own prompt (profiles/bashrc) with the integration, in either order
+# and sourced twice over (. ~/.bashrc): the prompt replaced PS0, so commands
+# never started (stuck at -), and each copy of its PROMPT_COMMAND hook saved
+# the last one's 0 (--> [0] after false)
+mkdir -p "$_TMPDIR/runprompt"
+for _order in "int prompt" "prompt int"; do
+	_out=$(unset PROMPT_COMMAND PS0 TMUX TMUX_PANE; BYOBU_RUN_DIR="$_TMPDIR/runprompt"
+		for _x in $_order $_order; do
+			if [ "$_x" = int ]; then . "${BYOBU_PREFIX}/share/byobu/profiles/shell-integration.bash"
+			else . "${BYOBU_PREFIX}/share/byobu/profiles/bashrc" >/dev/null 2>&1; fi
+		done
+		(exit 3); eval "$PROMPT_COMMAND" >/dev/null
+		_rc=$?
+		_n=$(printf '%s' "$PROMPT_COMMAND" | grep -o _byobu_save_exit | wc -l)
+		printf '%s %s %s %s' "$_rc" "$_byobu_exit_code" "$_n" \
+			"$([[ $PS0 == *timer.* ]] && echo timer)+$([[ $PS0 == *__byobu_osc133_preexec* ]] && echo preexec)")
+	assert_eq "prompt + integration ($_order, twice): status kept, one hook, both PS0s" \
+		"$_out" "3 3 1 timer+preexec"
+done
+unset _order _out
+
 # Hyperlink-aware `ls` alias, coupled to this same shell-integration.bash --
 # see that file's tail for the rationale. Uses a fake `ls` on PATH rather
 # than the real one so both the "supports --hyperlink" and "doesn't" paths

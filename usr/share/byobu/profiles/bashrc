@@ -30,7 +30,9 @@ esac
 
 byobu_prompt_git() { git branch 2>/dev/null | sed -e "/^[^*]/d" -e "s/* \(.*\)/ (\1)/"; }
 byobu_prompt_status() { printf "%s" "[$_byobu_exit_code]"; }
-_byobu_save_exit() { _byobu_exit_code=$?; }
+# Saves $? and hands it on, so whatever runs after it in PROMPT_COMMAND
+# sees the command's status too, not this function's 0
+_byobu_save_exit() { _byobu_exit_code=$?; return "$_byobu_exit_code"; }
 byobu_prompt_symbol() { [ "$USER" = "root" ] && printf "%s" "#" || printf "%s" "\$"; }
 byobu_prompt_runtime() {
 	# Calculate the approximate runtime of the previous command
@@ -61,13 +63,23 @@ byobu_prompt_runtime() {
 # Capture $? into _byobu_exit_code before PROMPT_COMMAND runs anything else that
 # might clobber it; PS1 subshells (byobu_prompt_runtime, byobu_prompt_status) each
 # reset $?, so we must save it here rather than reading $? inside byobu_prompt_status.
-if [ -z "${PROMPT_COMMAND}" ]; then
-    PROMPT_COMMAND="_byobu_save_exit"
-else
-    PROMPT_COMMAND="_byobu_save_exit; ${PROMPT_COMMAND}"
+# Once only: sourced again (. ~/.bashrc), a second copy would save the
+# first's status, not the command's.
+case "$PROMPT_COMMAND" in
+	*_byobu_save_exit*) ;;
+	"") PROMPT_COMMAND="_byobu_save_exit" ;;
+	*) PROMPT_COMMAND="_byobu_save_exit; ${PROMPT_COMMAND}" ;;
+esac
+# Only set PS0 if BYOBU_RUN_DIR is set (i.e., inside byobu). Added to, not
+# replacing, what's there: byobu's shell integration starts each command
+# from PS0 too, and a prompt sourced after it took that away.
+if [ -d "$BYOBU_RUN_DIR" ]; then
+	case "$PS0" in
+		*'/timer.$$'*) ;;
+		*) PS0='$(printf "%s" ${EPOCHREALTIME/[^0-9]/} >"$BYOBU_RUN_DIR/timer.$$")'"${PS0}" ;;
+	esac
+	export PS0
 fi
-# Only set PS0 if BYOBU_RUN_DIR is set (i.e., inside byobu)
-[ -d "$BYOBU_RUN_DIR" ] && export PS0='$(printf "%s" ${EPOCHREALTIME/[^0-9]/} >"$BYOBU_RUN_DIR/timer.$$")'
 
 case "$BYOBU_DISTRO" in
 	"Ubuntu")
