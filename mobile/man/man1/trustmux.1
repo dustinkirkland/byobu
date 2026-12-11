@@ -357,6 +357,11 @@ set \-g @trustmux\-hide\-panes '#{@is_sidetab}'
 Needs tmux 2.9 or later (the
 .B E:
 format modifier); older tmux ignores it.
+.IP
+Hiding is a convenience, not access control: a hidden pane is only left out
+of the lists, and the phone can still be pointed at it. A hidden pane's
+coding agent doesn't count toward the "need you" chip, nor toward its
+window's mark.
 .SH FILES
 Files live in the XDG base directories, with one subdirectory per instance:
 .I $XDG_CONFIG_HOME

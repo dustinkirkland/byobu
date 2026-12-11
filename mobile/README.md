@@ -145,6 +145,11 @@ set -g @trustmux-hide-panes '#{@trustmux_hidden}'
 
 It needs tmux 2.9 or later (the `E:` format modifier); older tmux ignores it.
 
+Hiding is a convenience, not access control: a hidden pane is only left out
+of the lists, and the phone can still be pointed at it. A hidden pane's
+coding agent doesn't count toward the "need you" chip either, nor toward its
+window's mark.
+
 ### A different port
 
 The daemon listens on 7432 by default. `--port` (or `$TRUSTMUX_PORT`) changes

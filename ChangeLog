@@ -18,6 +18,14 @@ lost, just relocated to where all distributions can use it.
 
 byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
 
+  * po: the Spanish translation is complete again, with the strings
+    byobu-config, byobu-export and the menu ask for that the template
+    lacked (thanks, Pedro Flores; GitHub #183)
+  * trustmux: panes can be kept off the phone: @trustmux-hide-panes holds a
+    tmux format, and panes where it comes out non-empty and not 0 drop out
+    of the phone's lists (a tmux-sidetabs sidebar, a clock); see "Hiding
+    panes" in trustmux's README and trustmux(1) (thanks, Brian Murray;
+    GitHub #187)
   * trustmux: starts again with tailscale 1.106. Its operator-only
     setups fall back to serving a loopback port when tailscale won't
     serve a Unix socket, but 1.106 reworded that refusal ("must be root
