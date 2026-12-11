@@ -1302,6 +1302,8 @@ assert_true "byobu-status: the width comes from the attached client, not session
 unset _bs
 assert_true "tmux profile: the mouse is off, as byobu has always had it" \
 	"grep -q '^set -g mouse off' '${BYOBU_PREFIX}/share/byobu/profiles/tmux'"
+assert_eq "f-keys: every display-panes binding skips it on tmux 3.8+" \
+	"$(grep 'display-panes' '${BYOBU_PREFIX}/share/byobu/keybindings/f-keys.tmux' | grep -v '^#' | grep -vc 'if-shell -F \"#{@byobu_no_display_panes}\"')" "0"
 
 # Screen's colors (GitHub #185): screen 4 takes byobu's letters, background
 # first; screen 5 dropped them for numbers, foreground first, and with

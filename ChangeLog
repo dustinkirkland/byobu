@@ -26,6 +26,10 @@ byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
     so selecting and copying in the terminal work: tmux 3.8 turned it on
     by default (GitHub #182). Alt-F12 turns it on and off, now from
     whatever it is (it took two presses the first time)
+  * tmux: on tmux 3.8, Shift-arrows, Ctrl/Shift-F2, Shift-F3/F4,
+    Ctrl-F3/F4 and Alt-F9 no longer flash a preview of the window: tmux
+    3.8 made display-panes, which flashed the pane numbers first, a mode
+    that previews the whole window, so there they skip it (GitHub #184)
   * screen: the status bar has its colors again on screen 5, which
     dropped the single-letter colors byobu used, for numbers (foreground
     first, where the letters put the background first). byobu works out

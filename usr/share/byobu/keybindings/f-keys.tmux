@@ -29,8 +29,11 @@ source $BYOBU_PREFIX/share/byobu/keybindings/f-keys.tmux.disable
 bind-key -n F1 new-window -n help "sh -c 'LESS=\"\" $BYOBU_PAGER $BYOBU_PREFIX/share/doc/byobu/help.tmux.txt'"
 bind-key -n S-F1 new-window -n help "sh -c 'LESS=\"\" $BYOBU_PAGER $BYOBU_PREFIX/share/doc/byobu/help.tmux.txt'"
 bind-key -n F2 new-window -c "#{pane_current_path}"
-bind-key -n C-F2 display-panes \; split-window -h -c "#{pane_current_path}"
-bind-key -n S-F2 display-panes \; split-window -v -c "#{pane_current_path}"
+# display-panes flashes the pane numbers first; not on tmux 3.8+, where it's a
+# preview of the whole window instead (@byobu_no_display_panes, set by
+# byobu-status-tmux; GH #184)
+bind-key -n C-F2 if-shell -F "#{@byobu_no_display_panes}" 'split-window -h -c "#{pane_current_path}"' 'display-panes ; split-window -h -c "#{pane_current_path}"'
+bind-key -n S-F2 if-shell -F "#{@byobu_no_display_panes}" 'split-window -v -c "#{pane_current_path}"' 'display-panes ; split-window -v -c "#{pane_current_path}"'
 bind-key -n C-S-F2 new-session
 bind-key -n F3 previous-window
 bind-key -n F4 next-window
@@ -38,14 +41,14 @@ bind-key -n M-Left previous-window
 bind-key -n M-Right next-window
 bind-key -n M-Up switch-client -p
 bind-key -n M-Down switch-client -n
-bind-key -n S-F3 display-panes \; select-pane -t :.-
-bind-key -n S-F4 display-panes \; select-pane -t :.+
-bind-key -n S-Up display-panes \; select-pane -U
-bind-key -n S-Down display-panes \; select-pane -D
-bind-key -n S-Left display-panes \; select-pane -L
-bind-key -n S-Right display-panes \; select-pane -R
-bind-key -n C-F3 display-panes \; swap-pane -s :. -t :.- \; select-pane -t :.-
-bind-key -n C-F4 display-panes \; swap-pane -s :. -t :.+ \; select-pane -t :.+
+bind-key -n S-F3 if-shell -F "#{@byobu_no_display_panes}" 'select-pane -t :.-' 'display-panes ; select-pane -t :.-'
+bind-key -n S-F4 if-shell -F "#{@byobu_no_display_panes}" 'select-pane -t :.+' 'display-panes ; select-pane -t :.+'
+bind-key -n S-Up if-shell -F "#{@byobu_no_display_panes}" 'select-pane -U' 'display-panes ; select-pane -U'
+bind-key -n S-Down if-shell -F "#{@byobu_no_display_panes}" 'select-pane -D' 'display-panes ; select-pane -D'
+bind-key -n S-Left if-shell -F "#{@byobu_no_display_panes}" 'select-pane -L' 'display-panes ; select-pane -L'
+bind-key -n S-Right if-shell -F "#{@byobu_no_display_panes}" 'select-pane -R' 'display-panes ; select-pane -R'
+bind-key -n C-F3 if-shell -F "#{@byobu_no_display_panes}" 'swap-pane -s :. -t :.- ; select-pane -t :.-' 'display-panes ; swap-pane -s :. -t :.- ; select-pane -t :.-'
+bind-key -n C-F4 if-shell -F "#{@byobu_no_display_panes}" 'swap-pane -s :. -t :.+ ; select-pane -t :.+' 'display-panes ; swap-pane -s :. -t :.+ ; select-pane -t :.+'
 bind-key -n C-S-F3 swap-window -t :-1 -d
 bind-key -n C-S-F4 swap-window -t :+1 -d
 bind-key -n M-S-Up resize-pane -U
@@ -73,7 +76,7 @@ bind-key -n C-S-F8 command-prompt -p "Save byobu layout as:" "set-buffer \"%%\" 
 bind-key -n F9 new-window -n config byobu-config
 bind-key -n S-F9 command-prompt -p "Send command to all panes:" "set-buffer \"%%\" ; run-shell \"$BYOBU_PREFIX/lib/byobu/include/tmux-send-command-to-all-panes\""
 bind-key -n C-F9 command-prompt -p "Send command to all windows:" "set-buffer \"%%\" ; run-shell \"$BYOBU_PREFIX/lib/byobu/include/tmux-send-command-to-all-windows\""
-bind-key -n M-F9 display-panes \; setw synchronize-panes
+bind-key -n M-F9 if-shell -F "#{@byobu_no_display_panes}" 'setw synchronize-panes' 'display-panes ; setw synchronize-panes'
 bind-key -n M-F11 break-pane
 bind-key -n C-F11 join-pane -h -s :. -t :-1
 bind-key -n S-F11 resize-pane -Z
