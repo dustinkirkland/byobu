@@ -1293,6 +1293,14 @@ assert_eq "printf_status tmux: no # is a no-op" "$out" 'plain'
 out=$(BYOBU_BACKEND=screen printf_status 'a#b')
 assert_eq "printf_status screen: literal" "$out" 'a#b'
 
+# tmux 2.9 removed #{session_width}, and the status bar's width adjustment
+# did nothing since (GH #188); tmux 3.8 turned the mouse on by default (GH
+# #182), and made display-panes a whole-window preview (GH #184)
+_bs="$BYOBU_PREFIX/bin/byobu-status"; [ -r "$_bs" ] || _bs="$_bs.in"
+assert_true "byobu-status: the width comes from the attached client, not session_width" \
+	"! grep -q 'list-windows -F \"#{session_width}\"' '$_bs' && grep -q 'display-message -p \"#{client_width}\"' '$_bs'"
+unset _bs
+
 # Screen's colors (GitHub #185): screen 4 takes byobu's letters, background
 # first; screen 5 dropped them for numbers, foreground first, and with
 # letters drew no colors at all. byobu's own order is color [ATTR] BG FG.

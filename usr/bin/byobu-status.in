@@ -90,7 +90,12 @@ case "$BYOBU_BACKEND" in
 		# later regardless.
 		if mkdir "$BYOBU_RUN_DIR/.width.lock" 2>/dev/null; then
 			trap 'rmdir "$BYOBU_RUN_DIR/.width.lock" 2>/dev/null' EXIT INT TERM
-			width=$(tmux list-windows -F "#{session_width}")
+			# The attached terminal's width. #{session_width} was this until
+			# tmux 2.9 removed it, and the block did nothing since (GH #188);
+			# #{window_width} lags in windows not shown (aggressive-resize),
+			# and list-windows's own #{client_width} is the command client's
+			width=$(tmux display-message -p "#{client_width}" 2>/dev/null)
+			case "$width" in ""|*[!0-9]*) width= ;; esac
 			if [ -r "$BYOBU_RUN_DIR/width" ]; then
 				read w_last < $BYOBU_RUN_DIR/width 2>/dev/null 1>&2
 			else
