@@ -1,0 +1,35 @@
+.TH whats-my-public-ip 1 "11 December 2026" byobu "byobu"
+.SH NAME
+whats-my-public-ip \- print this host's public IP address, as seen from the internet
+
+.SH SYNOPSIS
+\fBwhats-my-public-ip\fP
+
+.SH DESCRIPTION
+\fBwhats-my-public-ip\fP asks a public service what address this host's requests come from, and prints it on a line of its own. Behind NAT or a proxy, that is the address of the router or proxy, not one configured on this host.
+
+It tries \fIhttps://checkip.amazonaws.com\fP, then \fIhttps://ipinfo.io/ip\fP, then \fIhttps://api.ipify.org\fP, each over HTTPS only, with \fBcurl\fP(1), and gives each 5 seconds. The first answer that looks like an IPv4 or IPv6 address (hexadecimal digits, dots and colons, and nothing else) is printed; an answer that doesn't is ignored, as an HTTP error is, so that whatever reaches the output is fit for a status bar.
+
+Each service sees this host's address and the time of the request.
+
+.SH EXIT STATUS
+0 if an address was printed; 1 if no service gave one (no network, all of them failing, or \fBcurl\fP missing).
+
+.SH EXAMPLE
+.nf
+  $ whats-my-public-ip
+  203.0.113.42
+.fi
+
+.SH SEE ALSO
+.PD 0
+.TP
+\fBbyobu\fP(1), \fBcurl\fP(1)
+.TP
+\fIhttps://byobu.org\fP
+.PD
+
+.SH AUTHOR
+This manpage and the utility were written by Dustin Kirkland <kirkland@byobu.org> for Ubuntu systems (but may be used by others).  Permission is granted to copy, distribute and/or modify this document under the terms of the GNU General Public License, Version 3 published by the Free Software Foundation.
+
+The complete text of the GNU General Public License can be found in \fI/usr/share/common-licenses/GPL\fP on Debian/Ubuntu systems, or in \fI/usr/share/doc/fedora-release-*/GPL\fP on Fedora systems, or on the web at \fIhttp://www.gnu.org/licenses/gpl.txt\fP.

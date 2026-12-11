@@ -137,6 +137,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/%{name}.desktop
 %{_mandir}/man1/ctail.1*
 %{_mandir}/man1/manifest.1*
 %{_mandir}/man1/purge-old-kernels.1*
+%{_mandir}/man1/whats-my-public-ip.1*
 %{_mandir}/man1/wifi-status.1*
 %{_libexecdir}/%{name}/
 %config(noreplace) %{_sysconfdir}/%{name}/
