@@ -49,6 +49,12 @@ if [ -z "${BYOBU_INCLUDED_LIBS}" ]; then
 
 	. "${BYOBU_PREFIX}/lib/${PKG}/include/shutil"
 	. "${BYOBU_PREFIX}/lib/${PKG}/include/constants"
+	# Screen's colors, letters or numbers (shutil's screen_numeric_colors),
+	# worked out once, here, before screen starts: its status commands
+	# inherit the answer, and no tick has to work it out
+	if [ "$BYOBU_BACKEND" = "screen" ] && [ -z "$BYOBU_SCREEN_COLORS" ]; then
+		screen_numeric_colors || true
+	fi
 	# Inherited from the tmux server's environment on every status tick, so
 	# only detect it once: on macOS, detection execs sw_vers each time.
 	if [ -z "$BYOBU_DISTRO" ]; then

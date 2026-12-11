@@ -235,6 +235,7 @@ case "$1" in
 	color)
 		[ -z "$FOREGROUND" ] && FOREGROUND="w"
 		[ -z "$BACKGROUND" ] && BACKGROUND="k"
-		printf "$ESC{= $BACKGROUND$FOREGROUND}"
+		screen_color_pair "$BACKGROUND" "$FOREGROUND"
+		printf "$ESC{= $_RET}"
 	;;
 esac

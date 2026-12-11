@@ -21,6 +21,58 @@
 #    along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 # Define colors
+
+# Does the screen we run under take its colors as numbers? Screen 5 dropped
+# the single letters (k r g y b m c w, and K..W bright) it took before.
+# Worked out once from `screen --version`, and kept where every status tick
+# finds it without forking: exported (screen's commands inherit it), and
+# cached under $BYOBU_RUN_DIR, worked out again if screen is newer than the
+# cache (upgraded). BYOBU_SCREEN_COLORS=numbers or letters overrides it.
+screen_numeric_colors() {
+	if [ -z "$BYOBU_SCREEN_COLORS" ]; then
+		local cache="$BYOBU_RUN_DIR/cache.screen/colors" bin
+		bin=$(command -v screen 2>/dev/null)
+		if [ -r "$cache" ] && ! [ -n "$bin" -a "$bin" -nt "$cache" ]; then
+			read BYOBU_SCREEN_COLORS < "$cache"
+		else
+			case "$(screen --version 2>/dev/null)" in
+				*"version "[5-9]*|*"version "[1-9][0-9]*) BYOBU_SCREEN_COLORS=numbers ;;
+				*) BYOBU_SCREEN_COLORS=letters ;;
+			esac
+			[ -d "${cache%/*}" ] && printf "%s\n" "$BYOBU_SCREEN_COLORS" > "$cache" 2>/dev/null
+		fi
+		export BYOBU_SCREEN_COLORS
+	fi
+	[ "$BYOBU_SCREEN_COLORS" = "numbers" ]
+}
+
+# A byobu color letter as screen 5's number: k r g y b m c w are 0-7, their
+# bright K..W 8-15, d (default) nothing; a number is taken as it is
+screen_color_number() {
+	case "$1" in
+		k) _RET=0 ;; r) _RET=1 ;; g) _RET=2 ;; y) _RET=3 ;;
+		b) _RET=4 ;; m) _RET=5 ;; c) _RET=6 ;; w) _RET=7 ;;
+		K) _RET=8 ;; R) _RET=9 ;; G) _RET=10 ;; Y) _RET=11 ;;
+		B) _RET=12 ;; M) _RET=13 ;; C) _RET=14 ;; W) _RET=15 ;;
+		d|"") _RET= ;;
+		*) _RET="$1" ;;
+	esac
+}
+
+# screen_color_pair BACKGROUND FOREGROUND (byobu's order, as color takes
+# them): the colors part of a screen color escape. Screen 4 takes the
+# letters, background first; screen 5 takes "FOREGROUND;BACKGROUND;" as
+# numbers, foreground first, an empty one keeping the default.
+screen_color_pair() {
+	if screen_numeric_colors; then
+		local fg
+		screen_color_number "$2"; fg="$_RET"
+		screen_color_number "$1"; _RET="$fg;$_RET;"
+	else
+		_RET="$1$2"
+	fi
+}
+
 color_screen() {
 	ESC="\005"
 	case "$1" in
@@ -33,20 +85,22 @@ color_screen() {
 		none)   printf "$ESC{= }" ;;
 		invert) printf "$ESC{=r }" ;;
 		*)
-			local attr fg bg
+			# color [ATTRIBUTE] BACKGROUND FOREGROUND
+			local attr= back fore
 			case $# in
 				2)
-					attr= ; fg=$1 ; bg=$2
+					back=$1 ; fore=$2
 				;;
 				3)
-					attr=$1 ; fg=$2 ; bg=$3
+					attr=$1 ; back=$2 ; fore=$3
 				;;
 			esac
 			if [ "$MONOCHROME" = "1" ]; then
-				fg=
-				bg=
+				_RET=
+			else
+				screen_color_pair "$back" "$fore"
 			fi
-			printf "$ESC{=$attr $fg$bg}"
+			printf "$ESC{=$attr $_RET}"
 		;;
 	esac
 }

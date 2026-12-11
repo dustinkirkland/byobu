@@ -1292,6 +1292,34 @@ out=$(BYOBU_BACKEND=tmux printf_status 'plain')
 assert_eq "printf_status tmux: no # is a no-op" "$out" 'plain'
 out=$(BYOBU_BACKEND=screen printf_status 'a#b')
 assert_eq "printf_status screen: literal" "$out" 'a#b'
+
+# Screen's colors (GitHub #185): screen 4 takes byobu's letters, background
+# first; screen 5 dropped them for numbers, foreground first, and with
+# letters drew no colors at all. byobu's own order is color [ATTR] BG FG.
+_sc() { (MONOCHROME="${_mono:-0}"; BYOBU_BACKEND=screen; BYOBU_SCREEN_COLORS="$1"; shift; color "$@") | cat -v; }
+assert_eq "screen 4 colors: letters, background first" "$(_sc letters b w)" '^E{= bw}'
+assert_eq "screen 4 colors: with an attribute" "$(_sc letters u W k)" '^E{=u Wk}'
+assert_eq "screen 5 colors: numbers, foreground first" "$(_sc numbers b w)" '^E{= 7;4;}'
+assert_eq "screen 5 colors: bright ones are 8-15 (W white, not 16)" "$(_sc numbers u W k)" '^E{=u 0;15;}'
+assert_eq "screen 5 colors: K is grey (8), not red" "$(_sc numbers k K)" '^E{= 8;0;}'
+assert_eq "screen 5 colors: d keeps the default, foreground" "$(_sc numbers b d)" '^E{= ;4;}'
+assert_eq "screen 5 colors: d keeps the default, background" "$(_sc numbers d w)" '^E{= 7;;}'
+assert_eq "screen colors: monochrome has none" "$(_mono=1 _sc numbers b w)" '^E{= }'
+# ... worked out from screen's version, once, and cached
+mkdir -p "$_TMPDIR/scr/bin" "$_TMPDIR/scr/run/cache.screen"
+printf '#!/bin/sh\necho "Screen version 5.0.3 (build on 2026-11-25)"\n' > "$_TMPDIR/scr/bin/screen"
+chmod +x "$_TMPDIR/scr/bin/screen"
+_scd() { (unset BYOBU_SCREEN_COLORS; PATH="$_TMPDIR/scr/bin:$PATH" BYOBU_RUN_DIR="$_TMPDIR/scr/run"
+	screen_numeric_colors; printf '%s' "$BYOBU_SCREEN_COLORS"); }
+assert_eq "screen colors: screen 5 takes numbers" "$(_scd)" "numbers"
+assert_eq "screen colors: ... and it's cached" "$(cat "$_TMPDIR/scr/run/cache.screen/colors")" "numbers"
+printf '#!/bin/sh\necho "Screen version 4.09.01 (GNU) 20-Aug-23"\n' > "$_TMPDIR/scr/bin/screen.new"
+touch -d '2000-01-01' "$_TMPDIR/scr/bin/screen.new"; mv "$_TMPDIR/scr/bin/screen.new" "$_TMPDIR/scr/bin/screen"
+chmod +x "$_TMPDIR/scr/bin/screen"
+assert_eq "screen colors: the cache is used (screen older than it)" "$(_scd)" "numbers"
+touch "$_TMPDIR/scr/bin/screen"; sleep 1; touch "$_TMPDIR/scr/bin/screen"
+assert_eq "screen colors: screen upgraded since: worked out again (screen 4: letters)" "$(_scd)" "letters"
+unset -f _sc _scd
 for _f in hostname release distro whoami; do
 	assert_true "status/$_f: emits via printf_status" \
 		"grep -q 'printf_status' '${BYOBU_PREFIX}/lib/${PKG}/$_f'"

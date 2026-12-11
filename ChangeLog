@@ -18,6 +18,11 @@ lost, just relocated to where all distributions can use it.
 
 byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
 
+  * screen: the status bar has its colors again on screen 5, which
+    dropped the single-letter colors byobu used, for numbers (foreground
+    first, where the letters put the background first). byobu works out
+    which its screen takes, once, and screen 4 goes on getting letters
+    (thanks, Jesse Gumm, for the report and the first fix; GitHub #185)
   * po: the Spanish translation is complete again, with the strings
     byobu-config, byobu-export and the menu ask for that the template
     lacked (thanks, Pedro Flores; GitHub #183)
