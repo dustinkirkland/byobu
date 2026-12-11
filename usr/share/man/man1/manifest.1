@@ -3,13 +3,18 @@
 manifest \- import or export a package list
 
 .SH SYNOPSIS
-\fBmanifest\fP export [-|URL|FILENAME]
-.TP
-\fBmanifest\fP import -|URL|FILENAME
-.TP
+\fBmanifest\fP export [\fB\-\fP|\fIURL\fP|\fIFILENAME\fP]
+.br
+\fBmanifest\fP import \fB\-\fP|\fIURL\fP|\fIFILENAME\fP
 
 .SH DESCRIPTION
+\fBmanifest\fP saves the list of packages installed on one system, and installs the same packages on another.
 
+\fBexport\fP writes the package list (\fBdpkg \-l\fP) to standard output (\fB\-\fP), to \fIFILENAME\fP, or, by default or given a \fIURL\fP, to a pastebin with \fBpastebinit\fP(1) (\fIhttps://paste.ubuntu.com\fP unless another is given), compressed and base64-encoded, and prints the paste's URL.
+
+\fBimport\fP reads such a list from standard input (\fB\-\fP), from \fIFILENAME\fP, or from an https \fIURL\fP (an unencrypted one is refused), keeps only the packages marked installed whose names are valid Debian package names, shows them, and asks before running \fBsudo apt install\fP on them.
+
+\fBpastebinit\fP(1) must be installed.
 
 .SH "BUGS"
 

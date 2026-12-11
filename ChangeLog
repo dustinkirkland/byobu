@@ -18,7 +18,8 @@ lost, just relocated to where all distributions can use it.
 
 byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
 
-  * whats-my-public-ip has a manual page (whats-my-public-ip(1))
+  * whats-my-public-ip has a manual page (whats-my-public-ip(1)), and
+    manifest(1) says what manifest does, and no longer makes groff warn
   * tmux: the status bar's left and right parts fit the terminal's width
     again: byobu asked tmux for #{session_width}, which tmux 2.9 removed,
     so it hadn't adjusted them since (thanks, Alfredo Pons Menargues, for
