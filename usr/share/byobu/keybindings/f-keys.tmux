@@ -79,7 +79,8 @@ bind-key -n C-F11 join-pane -h -s :. -t :-1
 bind-key -n S-F11 resize-pane -Z
 bind-key -n S-F12 source $BYOBU_PREFIX/share/byobu/keybindings/f-keys.tmux.disable \; display-message "Byobu F-keys: DISABLED"
 bind-key -n C-S-F12 new-window $BYOBU_PREFIX/lib/byobu/include/mondrian
-bind-key -n M-F12 source $BYOBU_PREFIX/share/byobu/keybindings/mouse.tmux.enable
+# Alt-F12 toggles tmux's mouse from whatever it is now (on: off, off: on)
+bind-key -n M-F12 if-shell -F "#{mouse}" "source $BYOBU_PREFIX/share/byobu/keybindings/mouse.tmux.disable" "source $BYOBU_PREFIX/share/byobu/keybindings/mouse.tmux.enable"
 bind-key -n M-IC paste-buffer
 
 # F12 then an F-key sends that F-key to the application (eg. Midnight

@@ -22,6 +22,10 @@ byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
     again: byobu asked tmux for #{session_width}, which tmux 2.9 removed,
     so it hadn't adjusted them since (thanks, Alfredo Pons Menargues, for
     the careful report and the fix; GitHub #188)
+  * tmux: the mouse is off by default again, as byobu has always had it,
+    so selecting and copying in the terminal work: tmux 3.8 turned it on
+    by default (GitHub #182). Alt-F12 turns it on and off, now from
+    whatever it is (it took two presses the first time)
   * screen: the status bar has its colors again on screen 5, which
     dropped the single-letter colors byobu used, for numbers (foreground
     first, where the letters put the background first). byobu works out

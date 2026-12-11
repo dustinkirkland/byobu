@@ -1300,6 +1300,8 @@ _bs="$BYOBU_PREFIX/bin/byobu-status"; [ -r "$_bs" ] || _bs="$_bs.in"
 assert_true "byobu-status: the width comes from the attached client, not session_width" \
 	"! grep -q 'list-windows -F \"#{session_width}\"' '$_bs' && grep -q 'display-message -p \"#{client_width}\"' '$_bs'"
 unset _bs
+assert_true "tmux profile: the mouse is off, as byobu has always had it" \
+	"grep -q '^set -g mouse off' '${BYOBU_PREFIX}/share/byobu/profiles/tmux'"
 
 # Screen's colors (GitHub #185): screen 4 takes byobu's letters, background
 # first; screen 5 dropped them for numbers, foreground first, and with
@@ -1718,6 +1720,18 @@ if [ "${BYOBU_TEST_TMUX:-}" = 1 ] && command -v tmux >/dev/null 2>&1 \
 	# run-shell finds byobu-agent-state on the server's PATH.
 	if command -v bash >/dev/null 2>&1 && bash -c 'printf -v x "%(%s)T" -1' 2>/dev/null; then
 		_t set-environment -g PATH "$_as_prefix/bin:$PATH"
+		# Alt-F12 toggles the mouse from whatever it is now, keeping the choice
+		mkdir -p "$_TMPDIR/mousecfg"; : > "$_TMPDIR/mousecfg/.tmux.conf"
+		_t set-environment -g BYOBU_PREFIX "$BYOBU_PREFIX" \; set-environment -g BYOBU_CONFIG_DIR "$_TMPDIR/mousecfg"
+		_t set -g mouse off \; source "$BYOBU_PREFIX/share/byobu/keybindings/f-keys.tmux"
+		_mcmd=$(_t list-keys -T root | grep -E '^bind-key +-T root +M-F12 ' | sed -E 's/^bind-key +-T root +M-F12 +//')
+		eval "_t $_mcmd"
+		assert_eq "Alt-F12: off becomes on, and is kept" \
+			"$(_t show -gv mouse) $(cat "$_TMPDIR/mousecfg/.tmux.conf")" "on set -g mouse on"
+		eval "_t $_mcmd"
+		assert_eq "Alt-F12: on becomes off, and is kept" \
+			"$(_t show -gv mouse) $(cat "$_TMPDIR/mousecfg/.tmux.conf")" "off set -g mouse off"
+		unset _mcmd
 		# the input watcher's timings, before any command starts it
 		_t set-environment -g BYOBU_WATCH_EVERY 0.5
 		_t set-environment -g BYOBU_WATCH_AFTER 1

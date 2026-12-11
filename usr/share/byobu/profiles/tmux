@@ -53,6 +53,11 @@ set-option -g clock-mode-style 24
 set-option -g mode-keys vi
 set-option -g mode-style bg=$BYOBU_ACCENT,fg=$BYOBU_LIGHT
 
+# The mouse off, as byobu has always had it, so the terminal's own selection
+# and copy work: tmux 3.8 turned it on by default (GH #182). Alt-F12 turns
+# it on, and your choice is kept in $BYOBU_CONFIG_DIR/.tmux.conf.
+set -g mouse off
+
 set-window-option -g window-status-style default
 set-window-option -g window-status-style bg=$BYOBU_DARK,fg=$BYOBU_LIGHT
 set-window-option -g window-status-current-style bg=$BYOBU_DARK,fg=$BYOBU_LIGHT,reverse
