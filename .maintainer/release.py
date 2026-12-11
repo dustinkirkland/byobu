@@ -2925,7 +2925,23 @@ apt-get install -y --no-install-recommends \
   git git-buildpackage pristine-tar devscripts debhelper dh-python \
   gettext-base automake autoconf \
   python3 python3-all python3-cryptography python3-tornado \
-  bc ca-certificates lintian 2>&1 | tail -10
+  bc ca-certificates 2>&1 | tail -10
+
+# lintian on its own: debuild (gbp's builder) runs it after the build. sid
+# is sometimes mid-transition and can't install it (rc17: lintian needs
+# libsereal-decoder-perl 7.013, which breaks the 7.012 encoder still in
+# sid), which says nothing about byobu; take it from testing then, and
+# failing that, build without it, saying so.
+if ! apt-get install -y --no-install-recommends lintian >/tmp/lintian-apt.log 2>&1; then
+  echo "WARNING: lintian isn't installable from sid today:"; tail -3 /tmp/lintian-apt.log
+  echo "deb http://deb.debian.org/debian testing main" > /etc/apt/sources.list.d/testing.list
+  apt-get update -qq
+  if apt-get install -y --no-install-recommends -t testing lintian >/tmp/lintian-apt.log 2>&1; then
+    echo "lintian installed from testing instead: $(lintian --version)"
+  else
+    echo "WARNING: nor from testing; building without lintian:"; tail -3 /tmp/lintian-apt.log
+  fi
+fi
 
 # The bind-mounted /src is owned by the host user, not root inside the
 # container.  Allow all directories so git clone can read it.
