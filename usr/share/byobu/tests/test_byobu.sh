@@ -1296,14 +1296,21 @@ assert_eq "printf_status screen: literal" "$out" 'a#b'
 # tmux 2.9 removed #{session_width}, and the status bar's width adjustment
 # did nothing since (GH #188); tmux 3.8 turned the mouse on by default (GH
 # #182), and made display-panes a whole-window preview (GH #184)
-_bs="$BYOBU_PREFIX/bin/byobu-status"; [ -r "$_bs" ] || _bs="$_bs.in"
+# byobu-status itself, however it's installed: plainly, wrapped (Nix makes
+# bin/byobu-status a wrapper that execs a hidden copy), or the source
+# tree's .in -- whichever holds its code
+_bs=$(grep -l 'status-left-length' "$BYOBU_PREFIX"/bin/byobu-status* "$BYOBU_PREFIX"/bin/.byobu-status* 2>/dev/null | head -1)
+assert_true "byobu-status: found, to check" "[ -n \"$_bs\" ]"
 assert_true "byobu-status: the width comes from the attached client, not session_width" \
 	"! grep -q 'list-windows -F \"#{session_width}\"' '$_bs' && grep -q 'display-message -p \"#{client_width}\"' '$_bs'"
 unset _bs
 assert_true "tmux profile: the mouse is off, as byobu has always had it" \
 	"grep -q '^set -g mouse off' '${BYOBU_PREFIX}/share/byobu/profiles/tmux'"
+_fk="${BYOBU_PREFIX}/share/byobu/keybindings/f-keys.tmux"
+assert_true "f-keys: found, to check" "[ -r '$_fk' ] && grep -q 'display-panes' '$_fk'"
 assert_eq "f-keys: every display-panes binding skips it on tmux 3.8+" \
-	"$(grep 'display-panes' '${BYOBU_PREFIX}/share/byobu/keybindings/f-keys.tmux' | grep -v '^#' | grep -vc 'if-shell -F \"#{@byobu_no_display_panes}\"')" "0"
+	"$(grep 'display-panes' "$_fk" | grep -v '^#' | grep -vc 'if-shell -F "#{@byobu_no_display_panes}"')" "0"
+unset _fk
 
 # Screen's colors (GitHub #185): screen 4 takes byobu's letters, background
 # first; screen 5 dropped them for numbers, foreground first, and with
