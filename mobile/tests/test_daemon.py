@@ -907,6 +907,30 @@ class TestEnterSettle(unittest.TestCase):
     def test_unreadable_pid_keeps_settle(self):
         self.assertEqual(self._send('bash', pid=''), [bm._PASTE_BURST_SETTLE])
 
+    def test_a_failing_shell_check_still_sends_the_enter(self):
+        # rc18: a slow tmux timed out a call between the text and its Enter,
+        # and the Enter was never sent
+        sent = []
+        def tmux(*a):
+            if 'display-message' in a:
+                raise bm.subprocess.TimeoutExpired(['tmux'] + list(a), 5)
+            sent.append(a)
+            return ''
+        with patch.object(bm, '_tmux', side_effect=tmux), \
+             patch.object(bm.time, 'sleep') as slept:
+            bm.tmux_send_keys('%1', 'echo hi', enter=True, literal=True)
+        self.assertEqual([a[-1] for a in sent], ['echo hi', 'Enter'])
+        slept.assert_called_once_with(bm._PASTE_BURST_SETTLE)
+
+    def test_input_waits_longer_on_tmux_than_a_query(self):
+        with patch.object(bm.subprocess, 'run') as run:
+            run.return_value = bm.subprocess.CompletedProcess([], 0, '', '')
+            bm._tmux('send-keys', '-t', '%1', 'Enter')
+            bm._tmux('display-message', '-p', 'x')
+        self.assertEqual([c.kwargs['timeout'] for c in run.call_args_list],
+                         [bm._INPUT_TIMEOUT, bm._QUERY_TIMEOUT])
+        self.assertGreater(bm._INPUT_TIMEOUT, bm._QUERY_TIMEOUT)
+
     def test_non_literal_never_settles(self):
         with patch.object(bm, '_tmux'), \
              patch.object(bm.time, 'sleep') as slept:

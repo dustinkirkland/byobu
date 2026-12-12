@@ -300,10 +300,21 @@ def _smarter_pane_name(pane_pid_str: str, fallback: str) -> str:
 # tmux interface — thin wrappers around the tmux CLI
 # ---------------------------------------------------------------------------
 
+# Input (send-keys) gets far longer than a query to finish: a busy tmux
+# answers late, and a send timed out partway dropped the rest of it -- the
+# Enter after a send's text, whose send-keys is a call of its own (rc18,
+# with ten builds on the machine). Nor can it be retried: a tmux command
+# killed by a timeout may or may not have run, and typing the text twice is
+# worse. Long enough for a stalled server; not forever, for a hung one.
+_INPUT_TIMEOUT = 60
+_QUERY_TIMEOUT = 5
+
+
 def _tmux(*args) -> str:
     result = subprocess.run(
         ["tmux"] + list(args),
-        capture_output=True, text=True, timeout=5
+        capture_output=True, text=True,
+        timeout=_INPUT_TIMEOUT if args and args[0] == "send-keys" else _QUERY_TIMEOUT
     )
     return result.stdout
 
@@ -695,7 +706,14 @@ def tmux_send_keys(pane_id: str, keys: str, enter: bool = True, literal: bool = 
     else:
         _tmux("send-keys", "-t", pane_id, keys)
     if enter:
-        if literal and not _pane_reader_is_shell(pane_id):
+        # The text is in; the Enter must follow it whatever happens here. A
+        # shell check that fails (a slow tmux, a pane gone) settles, as for
+        # anything that isn't a shell, rather than dropping the Enter.
+        try:
+            shell = _pane_reader_is_shell(pane_id)
+        except (OSError, subprocess.SubprocessError):
+            shell = False
+        if literal and not shell:
             time.sleep(_PASTE_BURST_SETTLE)
         _tmux("send-keys", "-t", pane_id, "Enter")
 
