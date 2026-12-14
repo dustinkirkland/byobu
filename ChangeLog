@@ -18,9 +18,10 @@ lost, just relocated to where all distributions can use it.
 
 byobu (7.25) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
 
-  * trustmux: switching between Terminal, Text and Password no longer
-    pops up the phone's keyboard, taking a third of the screen; it comes
-    up when you tap the text box, and stays up through a switch while you
+  * trustmux: switching between Terminal, Text and Password, or showing
+    and hiding the key bar, no longer pops up the phone's keyboard, taking
+    a third of the screen; it comes up when you tap the text box (or the
+    pane, with the key bar on), and stays up through a switch while you
     are typing
   * trustmux: on a busy machine, a command sent from the phone no longer
     arrives without its Enter: a send's text and its Enter are separate

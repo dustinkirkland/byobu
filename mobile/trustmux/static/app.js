@@ -2095,6 +2095,8 @@ function setKeybarVisible(show) {
   // No-op when the state is unchanged (the common pane-switch case), so the
   // blur + refocus dance below does not bounce the keyboard on every switch.
   if (show === keybarVisible()) { applyKbdMode(); return; }
+  // Were you typing? Read before anything below hides or moves the box.
+  const typing = document.activeElement === cmdInput || document.activeElement === pwdInput;
   keybar.style.display = show ? '' : 'none';
   // Persistent direct-mode cues: accent border on the input row and a dimmed
   // Send button, driven by CSS off this class. Unlike the placeholder these
@@ -2110,21 +2112,20 @@ function setKeybarVisible(show) {
   // Re-apply so direct mode forces terminal input attributes and hiding
   // the bar restores the user's mode. Also scrolls output to bottom.
   applyKbdMode();
-  // Like btnKbdMode: Android keyboards only re-evaluate input attributes on
-  // refocus, so toggling the bar while the box is focused needs the same
-  // blur + refocus dance for the forced attributes to take effect.
-  // Entering direct mode focuses unconditionally: the input row is gone,
-  // so the soft keyboard and the ghost caret are the only signs typing is
-  // live, and they must appear without a second tap.
-  const inp = activeInput();
-  const wasFocused = document.activeElement === inp;
-  if (wasFocused) inp.blur();
+  // As setKbdMode: only while you're typing, blur + refocus, so the
+  // Android keyboard re-evaluates the forced input attributes. Otherwise
+  // the keyboard stays down, showing or hiding the bar, or switching to a
+  // pane that has it on (it used to come up on entering direct mode, every
+  // time, taking a third of the screen); a tap on the pane brings it up in
+  // direct mode (_paneTapFocus), as the text box does outside it.
   if (show) {
     // The auto-grow inline height would override the collapsed sliver's
     // CSS height; clear it (direct-mode drains reset it to '' as well).
     cmdInput.style.height = '';
-    setTimeout(() => inp.focus(), 50);
-  } else if (wasFocused) {
+  }
+  if (typing) {
+    const inp = activeInput();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     setTimeout(() => inp.focus(), 50);
   }
 }
@@ -2154,6 +2155,12 @@ keybarCtrl.addEventListener('pointerdown', e => e.preventDefault());
 // The X on the bar itself: same toggle path as the escape popup entry, so
 // per-pane persistence stays in one place.
 document.getElementById('keybar-close').addEventListener('click', toggleKeybar);
+// The ways to show or hide the bar (the ⎋ button, its popup, the bar's X)
+// keep the focus where it is on a tap, as the bar's keys do: typing stays
+// typing, and not typing doesn't become it (see setKeybarVisible).
+for (const id of ['btn-escape', 'escape-popup-esc', 'escape-popup-ctrlc', 'escape-popup-keys', 'keybar-close']) {
+  document.getElementById(id).addEventListener('pointerdown', e => e.preventDefault());
+}
 
 // Whole-box drain, now the password-box path only: #cmd streams per input
 // event via streamDirectInput below.

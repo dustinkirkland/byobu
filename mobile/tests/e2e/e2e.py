@@ -392,6 +392,47 @@ def switching_modes_raises_no_keyboard_unless_typing(ui, p0, p1):
 
 
 @scenario
+def the_keybar_raises_no_keyboard_unless_typing(ui, p0, p1):
+    # As for the modes: showing or hiding the key bar (direct mode) from
+    # the full-screen view focuses nothing; while typing, the box keeps it
+    focused = "document.activeElement ? document.activeElement.id : ''"
+    def toggle():
+        # on from the ⎋ popup; off by the bar's ✕ (in direct mode the input
+        # row, ⎋ and all, is gone)
+        if ui.locator("#keybar").is_visible():
+            ui.tap("#keybar-close")
+        else:
+            popup(ui, "#btn-escape", "#escape-popup-keys")
+        time.sleep(0.3)               # past the app's 50ms refocus timer
+    try:
+        time.sleep(0.3)
+        js(ui, "document.activeElement && document.activeElement.blur()")
+        time.sleep(0.3)
+        if js(ui, focused) in ("cmd", "pwd"):
+            raise AssertionError(f"couldn't start with nothing focused (#{js(ui, focused)})")
+        toggle()                      # on
+        if not ui.locator("#keybar").is_visible():
+            raise AssertionError("the key bar didn't come up")
+        if js(ui, focused) in ("cmd", "pwd"):
+            raise AssertionError("showing the key bar with nothing focused focused "
+                                 f"#{js(ui, focused)} (the keyboard pops up)")
+        toggle()                      # off
+        if js(ui, focused) in ("cmd", "pwd"):
+            raise AssertionError("hiding the key bar with nothing focused focused "
+                                 f"#{js(ui, focused)}")
+        focus_cmd(ui)
+        toggle()                      # on, typing
+        wait_until(lambda: js(ui, focused) == "cmd", "the text box to keep the focus while typing")
+        toggle()                      # off, typing
+        wait_until(lambda: js(ui, focused) == "cmd", "the text box to keep the focus while typing")
+    finally:
+        if ui.locator("#escape-popup").is_visible():
+            ui.tap("#btn-escape")
+        if ui.locator("#keybar").is_visible():
+            ui.tap("#keybar-close")
+
+
+@scenario
 def pane_switching_targets_the_right_pane(ui, p0, p1):
     ui.tap("#btn-next")
     wait_output(ui, p1.banner)
