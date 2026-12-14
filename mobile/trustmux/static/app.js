@@ -1916,6 +1916,9 @@ function setKbdMode(mode) {
   // Tapping the already-active mode in the popup is a no-op: without this
   // guard the wrap default below would clobber a manual Wrap toggle.
   if (mode === kbdMode) return;
+  // Were you typing? (Read now: the mode's box may be hidden below, which
+  // takes the focus away.)
+  const typing = document.activeElement === cmdInput || document.activeElement === pwdInput;
   kbdMode = mode;
   if (currentPane) _saveKbdMode(currentPane, kbdMode);
   // Aa defaults to wrapped text, Terminal/Password to unwrapped -- applied
@@ -1929,10 +1932,16 @@ function setKbdMode(mode) {
   }
   applyWrap();
   applyKbdMode();
-  // blur + refocus so Android keyboard re-evaluates input type/spellcheck
-  const inp = activeInput();
-  inp.blur();
-  setTimeout(() => inp.focus(), 50);
+  // Only while you're typing: blur + refocus, so the Android keyboard
+  // re-evaluates the input type and spellcheck for the new mode (and moves
+  // to the password box, or back). Otherwise the keyboard stays down: a
+  // mode switch from the full-screen view used to pop it up every time,
+  // taking a third of the screen.
+  if (typing) {
+    const inp = activeInput();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    setTimeout(() => inp.focus(), 50);
+  }
 }
 
 function showKbdModePopup(anchor = btnKbdMode) {
@@ -1960,6 +1969,11 @@ keybarKbdMode.addEventListener('click', e => {
   kbdModePopup.style.display === 'none' ? showKbdModePopup(keybarKbdMode) : hideKbdModePopup();
 });
 keybarKbdMode.addEventListener('pointerdown', e => e.preventDefault());
+// The status bar's mode button and the popup's modes neither: a tap on them
+// mustn't take the focus from the text box (you were typing: it stays) or
+// give it anything (you weren't: the keyboard stays down). See setKbdMode.
+btnKbdMode.addEventListener('pointerdown', e => e.preventDefault());
+for (const b of Object.values(kbdModePopupButtons)) b.addEventListener('pointerdown', e => e.preventDefault());
 
 kbdModePopupButtons[0].addEventListener('click', () => { setKbdMode(0); hideKbdModePopup(); });
 kbdModePopupButtons[1].addEventListener('click', () => { setKbdMode(1); hideKbdModePopup(); });

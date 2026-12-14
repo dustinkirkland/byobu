@@ -358,6 +358,40 @@ def password_mode(ui, p0, p1):
 
 
 @scenario
+def switching_modes_raises_no_keyboard_unless_typing(ui, p0, p1):
+    # The soft keyboard comes up with the text box's focus. From the
+    # full-screen view (nothing focused), switching Terminal / Text /
+    # Password must not focus anything; while typing, the box the new mode
+    # uses gets the focus (the keyboard stays up, re-read for the mode).
+    focused = "document.activeElement ? document.activeElement.id : ''"
+    try:
+        # Start from nothing focused: blur after any refocus still pending
+        # (a mode switch while typing, as this scenario's own last one is,
+        # refocuses 50ms later), and check it took
+        time.sleep(0.3)
+        js(ui, "document.activeElement && document.activeElement.blur()")
+        time.sleep(0.3)
+        if js(ui, focused) in ("cmd", "pwd"):
+            raise AssertionError(f"couldn't start with nothing focused (#{js(ui, focused)})")
+        for mode in ("text", "password", "terminal"):
+            popup(ui, "#btn-kbd-mode", f"#kbdmode-popup-{mode}")
+            time.sleep(0.3)           # past the app's 50ms refocus timer
+            if js(ui, focused) in ("cmd", "pwd"):
+                raise AssertionError(f"switching to {mode} with nothing focused focused "
+                                     f"#{js(ui, focused)} (the keyboard pops up)")
+        focus_cmd(ui)
+        popup(ui, "#btn-kbd-mode", "#kbdmode-popup-text")
+        wait_until(lambda: js(ui, focused) == "cmd", "the text box to keep the focus while typing")
+        popup(ui, "#btn-kbd-mode", "#kbdmode-popup-password")
+        wait_until(lambda: js(ui, focused) == "pwd", "the password box to take the focus while typing")
+    finally:
+        if ui.locator("#kbdmode-popup").is_visible():
+            ui.tap("#btn-kbd-mode")
+        popup(ui, "#btn-kbd-mode", "#kbdmode-popup-terminal")
+        ui.wait_for_selector("#cmd", state="visible", timeout=3000)
+
+
+@scenario
 def pane_switching_targets_the_right_pane(ui, p0, p1):
     ui.tap("#btn-next")
     wait_output(ui, p1.banner)
