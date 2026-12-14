@@ -286,7 +286,7 @@ wheels = [
 
 [[package]]
 name = "trustmux"
-version = "7.25"
+version = "7.26"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
