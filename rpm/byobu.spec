@@ -4,7 +4,7 @@
 %global trustmuxlibdir %{_prefix}/lib/trustmux
 
 Name:		byobu
-Version:	7.24
+Version:	7.25
 Release:	1%{?dist}
 Summary:	Light-weight, configurable window manager built upon GNU screen
 
@@ -170,6 +170,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/%{name}.desktop
 
 
 %changelog
+* Mon Dec 14 2026 Dustin Kirkland <kirkland@ubuntu.com> - 7.25-1
+- Update to 7.25; see the upstream ChangeLog for full details.
+
 * Wed Nov 18 2026 Dustin Kirkland <kirkland@ubuntu.com> - 7.24-1
 - Update to 7.24; see the upstream ChangeLog for full details.
 
