@@ -1,0 +1,47 @@
+# Chainguard Checks: byobu's pull-request tests.
+#
+# Each check runs in its own throwaway microVM, as root, with no network
+# and no credentials: a pull request's code can't reach anything or take
+# anything, which is what lets these run on outside contributions as-is.
+# (Releases stay with .maintainer/release.py; publishing trustmux to PyPI
+# stays in .github/workflows/pypi-publish.yml, for its tag trigger and
+# PyPI Trusted Publishing.)
+#
+# Verified in cgr.dev/chainguard/wolfi-base with exactly these packages,
+# offline, on 2 CPUs: byobu 382/382 (no skips), trustmux 625/625, five runs
+# out of five.
+version: 1
+
+environment:
+  packages:
+    # byobu's suite: the shell scripts, tmux for the live tests, zsh for
+    # the zsh shell integration (without it those tests skip)
+    - bash
+    - zsh
+    - tmux
+    - coreutils
+    - procps
+    - grep
+    - sed
+    - gawk
+    - bc
+    - ncurses
+    - ncurses-terminfo
+    - findutils
+    # trustmux's unit tests
+    - python-3.13
+    - py3.13-tornado
+    - py3.13-cryptography
+
+checks:
+  byobu:
+    description: byobu's test suite, including the live tmux tests
+    cmd: bash usr/share/byobu/tests/test_byobu.sh
+    vars:
+      BYOBU_TEST_TMUX: "1"
+    timeout: 15m
+
+  trustmux:
+    description: trustmux's unit tests (the daemon, its CLI and the security audit)
+    cmd: python3 -m unittest discover -s mobile/tests
+    timeout: 15m
