@@ -59,7 +59,7 @@ You may contribute to Byobu by forking the project on Github:
 
 $ git clone https://github.com/dustinkirkland/byobu.git
 
-You commit changes locally, and then propose a merge in Launchpad (ideally), or submit a pull request on Github (less ideally).
+You commit changes locally, and then submit a pull request on Github.  Bugs and questions are welcome as Github issues; bugs filed in Launchpad and Debian are watched too.
 
 As for coding standards, please use tabs, rather than spaces.  Thanks!
 
