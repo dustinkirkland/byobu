@@ -18,6 +18,12 @@ lost, just relocated to where all distributions can use it.
 
 byobu (7.26) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
 
+  * byobu-janitor no longer deletes ~/.byobu/status and statusrc after an
+    upgrade when status has no screen_upper_left= line, as happened if you
+    removed the screen lines (you use tmux), or had a statusrc and no
+    status at all; that check was a migration from byobu 4.30, from 2010
+    (LP: #2192688)
+
   * trustmux: pin tornado 6.6.2 (Python 3.11+) in requirements.txt and
     uv.lock, past CVE-2026-126347, an open redirect in RedirectHandler,
     which trustmux doesn't use

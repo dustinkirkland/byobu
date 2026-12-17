@@ -550,6 +550,49 @@ assert_true "janitor: a custom highlight is left alone" \
 rm -rf "$_cfg"
 unset _tmuxrc _f _cfg _mig _n
 
+# LP: #2192688 -- the janitor deleted status and statusrc whenever status
+# lacked a screen_upper_left= line (a migration from byobu <= 4.30): so
+# trimming the screen lines from status, or having a statusrc and no
+# status at all, lost the user's settings on the next upgrade. Runs the
+# whole janitor (--force, as after an upgrade) in throwaway directories.
+_jan_src=""
+for _f in "$BYOBU_PREFIX/bin/byobu-janitor.in" "$BYOBU_PREFIX/bin/.byobu-janitor" "$BYOBU_PREFIX/bin/byobu-janitor"; do
+	if [ -f "$_f" ] && ! grep -q 'makeWrapper\|exec -a' "$_f" 2>/dev/null; then _jan_src="$_f"; break; fi
+done
+if [ -n "$_jan_src" ]; then
+	_jt=$(mktemp -d)
+	sed "s|@prefix@|${BYOBU_PREFIX}|g" "$_jan_src" > "$_jt/janitor"
+	_run_janitor() {
+		mkdir -p "$_jt/home" "$_jt/run"
+		# BYOBU_INCLUDED_LIBS skips include/common (in the source tree its
+		# include/dirs is still dirs.in), so its variables come from here
+		env HOME="$_jt/home" BYOBU_CONFIG_DIR="$1" BYOBU_RUN_DIR="$_jt/run" \
+			BYOBU_BACKEND=tmux BYOBU_PREFIX="$BYOBU_PREFIX" BYOBU_INCLUDED_LIBS=1 \
+			BYOBU_TEST="command -v" BYOBU_SED_INLINE="sed -i" BYOBU_READLINK=readlink \
+			BYOBU_DISTRO=Ubuntu \
+			sh "$_jt/janitor" --force >/dev/null 2>&1
+	}
+	mkdir -p "$_jt/a" "$_jt/b"
+	printf 'tmux_left="session"\ntmux_right="date time"\n' > "$_jt/a/status"
+	printf 'MY_SETTING=1\n' > "$_jt/a/statusrc"
+	printf 'MY_SETTING=2\n' > "$_jt/b/statusrc"
+	_run_janitor "$_jt/a"
+	_run_janitor "$_jt/b"
+	# Guard: the janitor must have run to its end (it writes backend there),
+	# or the checks below would pass with nothing tested
+	assert_true "janitor: ran to completion in the test directories" \
+		"[ -s '$_jt/a/backend' ] && [ -s '$_jt/b/backend' ]"
+	assert_true "janitor: keeps a status file without the screen lines (LP: #2192688)" \
+		"grep -q 'tmux_right=\"date time\"' '$_jt/a/status'"
+	assert_true "janitor: keeps statusrc beside it (LP: #2192688)" \
+		"grep -q 'MY_SETTING=1' '$_jt/a/statusrc'"
+	assert_true "janitor: keeps a statusrc with no status file (LP: #2192688)" \
+		"grep -q 'MY_SETTING=2' '$_jt/b/statusrc'"
+	rm -rf "$_jt"
+	unset -f _run_janitor
+fi
+unset _jan_src _jt _f
+
 # ---------------------------------------------------------------------------
 # Section 22 — LP: #1618516  BYOBU_SHELL_ARGS written by byobu-janitor
 # ---------------------------------------------------------------------------
