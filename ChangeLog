@@ -18,6 +18,12 @@ lost, just relocated to where all distributions can use it.
 
 byobu (7.26) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
 
+  * trustmux: triple tap to read aloud reads a long Claude reply to its
+    end, instead of stopping after 60 sentences with "And N more lines";
+    and a tap anywhere in the reply reads all of it: an indented quote,
+    rule or bullet inside the reply no longer splits it, so taps below one
+    no longer read a fragment, or nothing
+
   * byobu-janitor no longer deletes ~/.byobu/status and statusrc after an
     upgrade when status has no screen_upper_left= line, as happened if you
     removed the screen lines (you use tmux), or had a statusrc and no

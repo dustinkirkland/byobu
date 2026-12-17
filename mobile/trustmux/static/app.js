@@ -2657,7 +2657,9 @@ function navigateRelativeWindow(delta) {
 // triple tap, the Stop pill, switching context or leaving the app stops it.
 //
 // A block runs from the nearest break above the tapped line to the next
-// break below it. Breaks:
+// break below it. Breaks count only at column 0, where Claude Code and the
+// shell put them; a reply's own text is indented, so a quote, a rule or a
+// bullet inside a long reply is part of it, not a break. Breaks:
 //   - a shell prompt line (starts a block: the command and its output);
 //   - Claude Code's ⏺ (a response or tool call) and "> " (your message);
 //   - rules, box edges, Claude's input box and its "✻ Thinking…" status
@@ -2672,7 +2674,6 @@ function navigateRelativeWindow(delta) {
 const TTS_ENABLED_KEY = 'tts-enabled';
 const TTS_RATE_KEY    = 'tts-rate';
 const TTS_RATE_MIN = 0.8, TTS_RATE_MAX = 2.0, TTS_RATE_DEFAULT = 1.2;
-const TTS_MAX_SENTENCES = 60;
 const TTS_SUPPORTED = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
 let ttsEnabled = TTS_SUPPORTED && localStorage.getItem(TTS_ENABLED_KEY) === '1';
@@ -2715,21 +2716,20 @@ function ttsPromptCommand(line, prompt) {
   }
   let m = line.match(/^[\w.-]+@[\w.-]+[:\s][^$#%]*[$#%](?: (.*)|$)/);
   if (m) return (m[1] || '').trim();
-  m = line.match(/^\s*[❯➜λ»](?:\s+\S+\s+[❯$%#]|\s)?(?: (.*)|$)/);
+  m = line.match(/^[❯➜λ»](?:\s+\S+\s+[❯$%#]|\s)?(?: (.*)|$)/);
   if (m) return (m[1] || '').trim();
   return null;
 }
 
 function _ttsIsBlockStart(line, prompt) {
-  return /^\s*[⏺●]\s/.test(line) || /^\s*>\s\S/.test(line)
+  return /^[⏺●]\s/.test(line) || /^>\s\S/.test(line)
     || ttsPromptCommand(line, prompt) !== null;
 }
 
 function _ttsIsBoundary(line) {
-  if (/^\s*[╭╰]/.test(line) || /^\s*│\s*>/.test(line)) return true;
-  if (/^\s*[✻✳✶✢✽·*]\s+\S.*(…|\.\.\.)/.test(line)) return true;
-  const t = line.trim();
-  return t.length >= 3 && /^[─━═╌┄\-_=]+$/.test(t);
+  if (/^[╭╰]/.test(line) || /^│\s*>/.test(line)) return true;
+  if (/^[✻✳✶✢✽·*]\s+\S.*(…|\.\.\.)/.test(line)) return true;
+  return /^[─━═╌┄\-_=]{3,}\s*$/.test(line);
 }
 
 // [start, end) of the block holding line idx, or null on a break line.
@@ -2811,11 +2811,8 @@ function ttsSentences(lines, start, end, prompt) {
     while ((m = ends.exec(joined))) cut(m.index + m[0].length);
     cut(joined.length);
   }
-  if (out.length > TTS_MAX_SENTENCES) {
-    const rest = new Set(out.slice(TTS_MAX_SENTENCES).flatMap(x => x.lines)).size;
-    out.length = TTS_MAX_SENTENCES;
-    out.push({ text: `And ${rest} more lines.`, lines: [] });
-  }
+  // No cap: a long reply is read to its end (■ Stop or another triple tap
+  // ends it sooner). Each sentence is queued only as the last one ends.
   return out;
 }
 

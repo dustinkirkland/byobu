@@ -37,8 +37,9 @@ PORT = "8443"
 
 # Stands in for speechSynthesis: records each utterance (text and rate) and
 # each cancel on <html data-tts-log>, readable through a locator (the app's
-# CSP rules out evaluating JS to read it). Each utterance "takes" 500ms,
-# or until window.__ttsHold is cleared (set over CDP) while that is true.
+# CSP rules out evaluating JS to read it). Each utterance "takes" 500ms
+# (window.__ttsMs, set over CDP, overrides it), or until window.__ttsHold
+# is cleared (set over CDP) while that is true.
 TTS_MOCK = r"""
 (() => {
   const log = [];
@@ -49,7 +50,7 @@ TTS_MOCK = r"""
     speak(u) { log.push({ t: u.text, r: u.rate }); write();
                const done = () => window.__ttsHold ? (timer = setTimeout(done, 50))
                                                    : u.onend && u.onend();
-               timer = setTimeout(done, 500); },
+               timer = setTimeout(done, window.__ttsMs || 500); },
     cancel() { clearTimeout(timer); log.push('CANCEL'); write(); },
     resume() {}, pause() {}, getVoices() { return []; },
     addEventListener() {}, speaking: false,
@@ -1179,6 +1180,70 @@ def read_aloud_settings_persist(ui, p0, p1):
             restore_pane0(tty, p0)
     finally:
         set_tts(ui, False, rate_steps=-2)
+
+
+# A long Claude reply: more sentences than the old 60-sentence cap, and
+# indented lines inside it that look like breaks at column 0 (a quote, a
+# rule, a spinner-ish bullet, a response marker, a prompt arrow, a box
+# corner). The reply runs from its ⏺ to the input box's corner.
+TTS_LONG_POINTS = 70
+TTS_LONG = (
+    ["user@host:~$ claude",
+     "> summarize the release",
+     "⏺ Here is the summary of the release."]
+    + [f"  Point {n:02d} of {TTS_LONG_POINTS} is done and tested." for n in range(1, 24)]
+    + ["  > Quoted from the reporter: it works now.",
+       "  ---",
+       "  * Checked the janitor fix on every release..."]
+    + [f"  Point {n:02d} of {TTS_LONG_POINTS} is done and tested." for n in range(24, 47)]
+    + ["  ● Bullet that looks like a marker.",
+       "  » Arrow line that looks like a prompt.",
+       "  ✻ Starred note, still going…",
+       "  ╭ corner text in a reply.",
+       "  ──────────"]
+    + [f"  Point {n:02d} of {TTS_LONG_POINTS} is done and tested." for n in range(47, TTS_LONG_POINTS + 1)]
+    + ["  The end of the reply.",
+       "",
+       "╭──────╮"]
+)
+
+
+@scenario
+def read_aloud_reads_a_long_reply_whole_wherever_tapped(ui, p0, p1):
+    tty = tmux_fmt("e2e.0", "#{pane_tty}")
+    with open(tty, "w") as f:
+        f.write("\x1b[2J\x1b[H" + "\r\n".join(TTS_LONG) + "\r\n")
+    set_tts(ui, True)
+    js(ui, "window.__ttsMs = 20")
+    try:
+        wait_output(ui, "The end of the reply.")
+        points = [f"Point {n:02d} of {TTS_LONG_POINTS} is done and tested." for n in range(1, TTS_LONG_POINTS + 1)]
+        readings = {}
+        for where in ("Here is the summary", f"Point 35 of {TTS_LONG_POINTS}",
+                      "Starred note", f"Point 69 of {TTS_LONG_POINTS}", "The end of the reply"):
+            mark = len(tts_log(ui))
+            triple_tap(ui, where)
+            got = [g["t"] for g in tts_spoken_since(ui, mark, timeout=60) if g != "CANCEL"]
+            readings[where] = got
+            if not got:
+                raise AssertionError(f"tapping {where!r} read nothing")
+            if got[0] != "Here is the summary of the release.":
+                raise AssertionError(f"tapping {where!r} started at {got[0]!r}, not the reply's first sentence")
+            if got[-1] != "The end of the reply.":
+                raise AssertionError(f"tapping {where!r} ended at {got[-1]!r}, not the reply's last sentence")
+            missing = [p for p in points if p not in got]
+            if missing:
+                raise AssertionError(f"tapping {where!r} skipped {len(missing)} points, from {missing[0]!r}")
+            if any("more lines" in t for t in got):
+                raise AssertionError(f"tapping {where!r} cut the reading short: {got[-2:]!r}")
+        first = next(iter(readings.values()))
+        for where, got in readings.items():
+            if got != first:
+                raise AssertionError(f"tapping {where!r} read something different from tapping the top")
+    finally:
+        js(ui, "window.__ttsMs = 0")
+        set_tts(ui, False)
+        restore_pane0(tty, p0)
 
 
 # ── text selection ────────────────────────────────────────────────────────
