@@ -18,6 +18,9 @@ lost, just relocated to where all distributions can use it.
 
 byobu (7.26) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
 
+  * trustmux: read aloud has a Pause button beside Stop; Resume starts
+    the paused sentence over and reads on from there
+
   * trustmux: triple tap to read aloud reads a long Claude reply to its
     end, instead of stopping after 60 sentences with "And N more lines";
     and a tap anywhere in the reply reads all of it: an indented quote,

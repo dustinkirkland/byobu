@@ -2653,8 +2653,9 @@ function navigateRelativeWindow(delta) {
 // ── read aloud (triple tap, opt-in in Settings) ────────────────────────────
 // Triple tap a spot in the output and the block it belongs to is read aloud
 // with the browser's speechSynthesis (the phone's own on-device voice), one
-// sentence at a time, with the sentence being read highlighted. Another
-// triple tap, the Stop pill, switching context or leaving the app stops it.
+// sentence at a time, with the sentence being read highlighted. Pause holds
+// the place (Resume starts that sentence over); another triple tap, Stop,
+// switching context or leaving the app stops it.
 //
 // A block runs from the nearest break above the tapped line to the next
 // break below it. Breaks count only at column 0, where Claude Code and the
@@ -2820,7 +2821,8 @@ function ttsSentences(lines, start, end, prompt) {
 // var, not let/const: renderOutput and navigateTo call into this section,
 // and either can run before the script reaches it.
 var ttsStopBtn = document.getElementById('tts-stop');
-var _tts = null;     // { gen, items, i, start, origStart, raw } while reading
+var ttsPauseBtn = document.getElementById('tts-pause');
+var _tts = null;     // { gen, items, i, start, origStart, raw, paused } while reading
 var _ttsGen = 0;
 var _ttsNoteTimer = 0;
 
@@ -2833,9 +2835,31 @@ function ttsStop() {
   try { speechSynthesis.cancel(); } catch (_) {}
   _ttsPaint();
   ttsStopBtn.style.display = 'none';
+  if (ttsPauseBtn) ttsPauseBtn.style.display = 'none';
+}
+
+// Pause is ours, not speechSynthesis.pause(), which Android's Chrome doesn't
+// honor: cancel the sentence being spoken and keep the place. Moving to a
+// new gen first means that utterance's onend/onerror (cancel fires one)
+// can't advance it. Resume speaks that sentence again from its start.
+function ttsPause() {
+  if (!_tts || _tts.paused) return;
+  _tts.paused = true;
+  _tts.gen = ++_ttsGen;
+  try { speechSynthesis.cancel(); } catch (_) {}
+  ttsPauseBtn.textContent = '▶ Resume';
+}
+
+function ttsResume() {
+  if (!_tts || !_tts.paused) return;
+  _tts.paused = false;
+  ttsPauseBtn.textContent = '❚❚ Pause';
+  try { speechSynthesis.cancel(); speechSynthesis.resume(); } catch (_) {}
+  _ttsSpeakNext(_tts.gen);
 }
 
 function _ttsNote(text) {
+  if (ttsPauseBtn) ttsPauseBtn.style.display = 'none';
   ttsStopBtn.textContent = text;
   ttsStopBtn.style.display = '';
   clearTimeout(_ttsNoteTimer);
@@ -2867,6 +2891,8 @@ function ttsReadAt(lineIdx) {
            raw: _lines.slice(block.start, block.end) };
   ttsStopBtn.textContent = '■ Stop reading';
   ttsStopBtn.style.display = '';
+  ttsPauseBtn.textContent = '❚❚ Pause';
+  ttsPauseBtn.style.display = '';
   try { speechSynthesis.cancel(); speechSynthesis.resume(); } catch (_) {}
   _ttsSpeakNext(gen);
 }
@@ -2934,6 +2960,10 @@ function _ttsAfterRender() {
 }
 
 ttsStopBtn.addEventListener('click', ttsStop);
+ttsPauseBtn.addEventListener('click', () => { _tts && _tts.paused ? ttsResume() : ttsPause(); });
+// Neither takes the focus from the text box (or gives it one): a tap on
+// them is no reason for the keyboard to come or go.
+for (const b of [ttsStopBtn, ttsPauseBtn]) b.addEventListener('pointerdown', e => e.preventDefault());
 document.addEventListener('visibilitychange', () => { if (document.hidden) ttsStop(); });
 
 // ── triple tap ──

@@ -44,14 +44,18 @@ TTS_MOCK = r"""
 (() => {
   const log = [];
   const write = () => document.documentElement.setAttribute('data-tts-log', JSON.stringify(log));
-  let timer = 0;
+  let timer = 0, current = null;
   class Utterance { constructor(text) { this.text = text; } }
   const synth = {
-    speak(u) { log.push({ t: u.text, r: u.rate }); write();
+    speak(u) { log.push({ t: u.text, r: u.rate }); write(); current = u;
                const done = () => window.__ttsHold ? (timer = setTimeout(done, 50))
-                                                   : u.onend && u.onend();
+                                                   : (current = null, u.onend && u.onend());
                timer = setTimeout(done, window.__ttsMs || 500); },
-    cancel() { clearTimeout(timer); log.push('CANCEL'); write(); },
+    // As Chrome does: cancelling fires the utterance's onerror
+    // ("interrupted"), asynchronously.
+    cancel() { clearTimeout(timer); log.push('CANCEL'); write();
+               const u = current; current = null;
+               if (u && u.onerror) setTimeout(() => u.onerror({ error: 'interrupted' }), 0); },
     resume() {}, pause() {}, getVoices() { return []; },
     addEventListener() {}, speaking: false,
   };
@@ -1148,6 +1152,63 @@ def read_aloud_highlights_and_triple_tap_stops(ui, p0, p1):
         ui.wait_for_selector("#tts-stop", state="visible", timeout=2000)
         ui.tap("#tts-stop")
         ui.wait_for_selector("#tts-stop", state="hidden", timeout=2000)
+    finally:
+        js(ui, "window.__ttsHold = false")
+        set_tts(ui, False)
+        restore_pane0(tty, p0)
+
+
+@scenario
+def read_aloud_pauses_and_resumes(ui, p0, p1):
+    six = ["One.", "Two.", "Three.", "Four.", "Five.", "Six."]
+    tty = write_sample(p0)
+    set_tts(ui, True)
+    try:
+        wait_output(ui, TTS_SAMPLE[-1])
+        mark = len(tts_log(ui))
+        triple_tap(ui, "Four. Five.")
+        ui.wait_for_selector("#tts-pause", state="visible", timeout=2000)
+        # Hold the third sentence while it's being spoken, and pause there
+        wait_until(lambda: len(tts_spoken(ui, mark)) >= 3, "the third sentence")
+        js(ui, "window.__ttsHold = true")
+        ui.tap("#tts-pause")
+        wait_until(lambda: ui.locator("#tts-pause").inner_text() == "▶ Resume", "the Resume label")
+        got = tts_log(ui)[mark:]
+        if got[-1] != "CANCEL":
+            raise AssertionError(f"Pause didn't silence the sentence being spoken: {got!r}")
+        js(ui, "window.__ttsHold = false")
+        time.sleep(1.5)                      # three utterances' worth: a window to (wrongly) go on
+        if len(tts_log(ui)) != mark + len(got):
+            raise AssertionError(f"kept speaking while paused: {tts_log(ui)[mark + len(got):]!r}")
+        if ui.locator("#tts-stop").is_hidden():
+            raise AssertionError("pausing ended the reading (Stop is gone)")
+        if ui.locator("#output .tts-reading").count() < 1:
+            raise AssertionError("the highlight went away while paused")
+        heard = [g["t"] for g in got if g != "CANCEL"]
+        ui.tap("#tts-pause")                 # resume
+        rest = [g["t"] for g in tts_spoken_since(ui, mark + len(got)) if g != "CANCEL"]
+        if heard[-1] != rest[0]:
+            raise AssertionError(f"Resume didn't start over the paused sentence {heard[-1]!r}: {rest!r}")
+        if heard[:-1] + rest != six:
+            raise AssertionError(f"pause and resume read {heard[:-1] + rest!r}, expected {six!r}")
+        if ui.locator("#tts-pause").is_visible() or ui.locator(".tts-block, .tts-reading").count():
+            raise AssertionError("Pause or the highlight left behind after reading")
+        # Paused, then Stop: it ends, and Resume doesn't come back
+        mark = len(tts_log(ui))
+        js(ui, "window.__ttsHold = true")
+        triple_tap(ui, "Four. Five.")
+        ui.wait_for_selector("#tts-pause", state="visible", timeout=2000)
+        ui.tap("#tts-pause")
+        wait_until(lambda: ui.locator("#tts-pause").inner_text() == "▶ Resume", "the Resume label")
+        ui.tap("#tts-stop")
+        ui.wait_for_selector("#tts-stop", state="hidden", timeout=2000)
+        if ui.locator("#tts-pause").is_visible():
+            raise AssertionError("Resume left showing after Stop")
+        js(ui, "window.__ttsHold = false")
+        n = len(tts_log(ui))
+        time.sleep(1.2)
+        if len(tts_log(ui)) != n:
+            raise AssertionError("spoke again after pause then stop")
     finally:
         js(ui, "window.__ttsHold = false")
         set_tts(ui, False)
