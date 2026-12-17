@@ -18,6 +18,10 @@ lost, just relocated to where all distributions can use it.
 
 byobu (7.26) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
 
+  * trustmux: pin tornado 6.6.2 (Python 3.11+) in requirements.txt and
+    uv.lock, past CVE-2026-126347, an open redirect in RedirectHandler,
+    which trustmux doesn't use
+
   * byobu(1): name the symbols reboot_required shows, '⟳' for a reboot
     and '⚠' during an unattended-upgrade ('(R)' and '/!\' without
     UTF-8), so a search of the man page finds them (GitHub #189)
