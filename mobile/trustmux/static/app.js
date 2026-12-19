@@ -3628,7 +3628,37 @@ async function submitPair() {
 }
 
 // ── PWA install prompt ────────────────────────────────────────────────────
-const isIOS        = /iPad|iPhone|iPod/.test(navigator.userAgent);
+// Safari on an iPad (iPadOS 13+) says it's a Mac; a Mac with a touch
+// screen is an iPad. Other iPad browsers (Chrome, Firefox, Edge) still
+// say iPad.
+const isIPad       = /iPad/.test(navigator.userAgent)
+                     || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isIOS        = isIPad || /iPhone|iPod/.test(navigator.userAgent);
+
+// iOS has no install prompt: you add the page to the Home Screen from the
+// browser's Share sheet yourself. Where Share is depends on the browser,
+// and on iPad versus iPhone.
+function iosInstallSteps() {
+  const ua = navigator.userAgent;
+  const share = '<strong>Share</strong> (a square with an arrow pointing up)';
+  const add = 'then <strong>Add to Home Screen</strong> '
+            + '(scroll the list down if it isn\'t showing).';
+  if (/CriOS/.test(ua)) {
+    return isIPad
+      ? `In Chrome, tap ${share} in the toolbar at the top, beside the address bar, ${add}`
+      : `In Chrome, tap ${share} at the right end of the address bar, ${add}`;
+  }
+  if (/FxiOS|EdgiOS/.test(ua)) {
+    const name = /FxiOS/.test(ua) ? 'Firefox' : 'Edge';
+    return `In ${name}, open the menu (☰ or ⋯), tap ${share}, ${add}`;
+  }
+  if (isIPad) {
+    return `In Safari, tap ${share} in the toolbar at the top right `
+         + `(or in the ⋯ menu beside the address), ${add}`;
+  }
+  return `In Safari, tap ${share} in the toolbar at the bottom `
+       + `(or in the ⋯ menu beside the address), ${add}`;
+}
 const isStandalone = window.matchMedia('(display-mode: standalone)').matches
                      || navigator.standalone === true;
 let deferredInstallPrompt = null;
@@ -3645,6 +3675,9 @@ if (!isStandalone) {
     btnInstall.style.display = '';
     _syncCenterSlot();
     btnInstall.addEventListener('click', () => {
+      // A fixed string of ours, no page or user data: innerHTML is safe.
+      document.getElementById('ios-install-steps').innerHTML = iosInstallSteps();
+      iosInstallTip.classList.toggle('at-top', isIPad);
       iosInstallTip.style.display = '';
     });
     document.getElementById('close-tip').addEventListener('click', () => {

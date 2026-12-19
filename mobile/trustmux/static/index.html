@@ -197,6 +197,9 @@
       max-width: 280px; z-index: 200; box-shadow: 0 4px 24px rgba(0,0,0,0.6);
       line-height: 1.6;
     }
+    /* On an iPad, Share is in the toolbar above the page: the tip sits at
+       the top, next to where to look. */
+    #ios-install-tip.at-top { bottom: auto; top: 24px; }
     #ios-install-tip .close-tip {
       display: block; margin-top: 10px; font-size: 11px;
       color: var(--text); cursor: pointer;
@@ -950,8 +953,7 @@
 </div>
 
 <div id="ios-install-tip" style="display:none">
-  Tap the <strong>Share</strong> button&nbsp;⎋ below,<br>
-  then <strong>"Add to Home Screen"</strong>
+  <span id="ios-install-steps">Tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</span>
   <span class="close-tip" id="close-tip">Dismiss</span>
 </div>
 

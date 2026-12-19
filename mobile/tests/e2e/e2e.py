@@ -1215,6 +1215,60 @@ def read_aloud_pauses_and_resumes(ui, p0, p1):
         restore_pane0(tty, p0)
 
 
+IOS_INSTALL_CASES = [
+    # (what, user agent, navigator.platform, touch points, tip must say, tip at the top)
+    ("Chrome on iPad",
+     "Mozilla/5.0 (iPad; CPU OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+     "CriOS/143.0.7499.92 Mobile/15E148 Safari/604.1", "iPad", 5,
+     ["In Chrome", "toolbar at the top", "Add to Home Screen"], True),
+    # Safari on iPadOS 13+ says it's a Mac: only the touch screen gives it away
+    ("Safari on iPad",
+     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+     "Version/26.0 Safari/605.1.15", "MacIntel", 5,
+     ["In Safari", "top right", "Add to Home Screen"], True),
+    ("Safari on iPhone",
+     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+     "Version/26.0 Mobile/15E148 Safari/604.1", "iPhone", 5,
+     ["In Safari", "at the bottom", "Add to Home Screen"], False),
+]
+
+
+@scenario
+def ios_install_tip_fits_the_device_and_browser(ui, p0, p1):
+    orig_ua = js(ui, "navigator.userAgent")
+    orig_touch = js(ui, "navigator.maxTouchPoints")
+    try:
+        for what, ua, platform, touch, says, at_top in IOS_INSTALL_CASES:
+            cdp(ui).send("Emulation.setUserAgentOverride", {"userAgent": ua, "platform": platform})
+            cdp(ui).send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": touch})
+            ui.reload()
+            wait_output(ui, p0.banner, timeout=20000)
+            if js(ui, "navigator.userAgent") != ua or js(ui, "navigator.maxTouchPoints") != touch:
+                raise AssertionError(f"{what}: the emulation didn't take")
+            if not ui.locator("#btn-install").is_visible():
+                raise AssertionError(f"{what}: no Install app button")
+            ui.tap("#btn-install")
+            ui.wait_for_selector("#ios-install-tip", state="visible", timeout=3000)
+            tip = ui.locator("#ios-install-steps").inner_text()
+            for want in says:
+                if want not in tip:
+                    raise AssertionError(f"{what}: the tip {tip!r} doesn't say {want!r}")
+            if "below" in tip or "⎋" in tip:
+                raise AssertionError(f"{what}: the tip still points below or shows ⎋: {tip!r}")
+            box = ui.locator("#ios-install-tip").bounding_box()
+            vh = js(ui, "innerHeight")
+            if (box["y"] + box["height"] / 2 < vh / 2) != at_top:
+                raise AssertionError(f"{what}: the tip is at the {'top' if not at_top else 'bottom'}, "
+                                     f"expected the {'top' if at_top else 'bottom'}")
+            ui.tap("#close-tip")
+            ui.wait_for_selector("#ios-install-tip", state="hidden", timeout=3000)
+    finally:
+        cdp(ui).send("Emulation.setUserAgentOverride", {"userAgent": orig_ua})
+        cdp(ui).send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": orig_touch})
+        ui.reload()
+        wait_output(ui, p0.banner, timeout=20000)
+
+
 @scenario
 def read_aloud_settings_persist(ui, p0, p1):
     set_tts(ui, True, rate_steps=2)          # 1.2 -> 1.4

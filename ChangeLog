@@ -18,6 +18,11 @@ lost, just relocated to where all distributions can use it.
 
 byobu (7.26) UNRELEASED  Dustin Kirkland <kirkland@ubuntu.com>
 
+  * trustmux: Install app on an iPad says where Share actually is, for
+    Chrome and Safari, iPad and iPhone (it said "below", true only on an
+    iPhone); and the button now shows in Safari on an iPad, which says
+    it's a Mac
+
   * trustmux: read aloud has a Pause button beside Stop; Resume starts
     the paused sentence over and reads on from there
 
