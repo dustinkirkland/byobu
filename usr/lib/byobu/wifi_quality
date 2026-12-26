@@ -95,9 +95,14 @@ __wifi_quality() {
 			[ -z "$bitrate" ] || [ -z "$quality" ] || break
 		done
 	fi
-	[ -n "$bitrate" ] || bitrate=0
+	# iw and iwconfig report decimals, which test -gt cannot compare.
+	case "$bitrate" in
+		-*) bitrate='' ;;
+		*[1-9]*) ;;
+		*) bitrate='' ;;
+	esac
 	[ -n "$quality" ] || quality=0
-	if [ "$bitrate" -gt 0 ] && [ "$quality" -gt 0 ]; then
+	if [ -n "$bitrate" ] && [ "$quality" -gt 0 ]; then
 		printf "${ICON_WIFI}"; color b C k; printf "%s" "$bitrate"; color -; color C k; printf "%s" "$ICON_MBPS"; color -; color b C k; printf "%s" "$quality"; color -; color C k; printf "%s" "$PCT"; color --
 	else
 		rm -f "$BYOBU_RUN_DIR/status.$BYOBU_BACKEND/wifi_quality"*

@@ -937,6 +937,36 @@ assert_eq "cache write: second writer's content untouched by the first" \
 
 rm -rf "$_tmp"; unset _tmp _cachepath
 
+# Exercise both wifi_quality parsers without a wireless device.
+_wifi_quality() (
+	. "$BYOBU_PREFIX/lib/byobu/wifi_quality"
+	BYOBU_OSTYPE=Linux
+	MONITORED_NETWORK=wlan0
+	BYOBU_TEST=has_tool
+	ICON_WIFI='' ICON_MBPS='Mbps ' PCT='%'
+	has_tool() { [ "$1" = "$_tool" ]; }
+	color() { :; }
+	iwconfig() {
+		printf 'Bit Rate=%s Mb/s\nLink Quality=56/70\n' "$_rate"
+	}
+	iw() {
+		printf 'signal: -54 dBm\nrx bitrate: %s MBit/s\n' "$_rate"
+	}
+	__wifi_quality
+)
+for _tool in iwconfig iw; do
+	for _rate in 1633.5 0.5 54 0 ''; do
+		case $_rate in
+			0|'') _want='' ;;
+			54) _want='54.0Mbps 80%' ;;
+			*) _want="${_rate}Mbps 80%" ;;
+		esac
+		assert_eq "wifi_quality: $_tool rate '$_rate'" "$(_wifi_quality 2>&1)" "$_want"
+	done
+done
+unset -f _wifi_quality
+unset _tool _rate _want
+
 # ---------------------------------------------------------------------------
 # Section 39 — OSC 133 shell integration (profiles/shell-integration.bash)
 # ---------------------------------------------------------------------------
