@@ -30,9 +30,15 @@ __network_detail() {
 
 __network() {
 	get_network_interface; local interface="$_RET"
-	local x1=0 x2=0 have_cache= i= t= unit= symbol= cache= rate=
-	status_freq network
-	t="$_RET"
+	local x1=0 x2=0 t1= t2= shown= i= t= unit= symbol= cache= rate=
+	# The time in 1/100 s, kept with each reading: they are not always 3 seconds
+	# apart, and far more after a while with no client attached
+	if [ -r /proc/uptime ]; then
+		read t2 i < /proc/uptime
+		t2=$((${t2%.*} * 100 + 1${t2#*.} - 100))
+	else
+		get_now; t2=$(($_RET * 100))
+	fi
 	# By default, we won't bug the user with the display of network traffic
 	# below NETWORK_THRESHOLD in kbps; override in $BYOBU_CONFIG_DIR/status
 	[ -n "$NETWORK_THRESHOLD" ] || NETWORK_THRESHOLD=20
@@ -48,13 +54,8 @@ __network() {
 			down) symbol="$ICON_DN" ;;
 		esac
 		cache="$BYOBU_RUN_DIR/cache.$BYOBU_BACKEND/network.$i"
-		if [ -r "$cache" ]; then
-			read x1 < "$cache"
-			have_cache=1
-		else
-			x1=0
-			have_cache=0
-		fi
+		x1=0; t1=
+		[ -r "$cache" ] && read x1 t1 < "$cache"
 		if [ -n "$_netstat_out" ]; then
 			# OpenBSD netstat -ibn columns:
 			# Name Mtu Network Address Ipkts Ierrs Ibytes Opkts Oerrs Obytes Coll
@@ -65,9 +66,6 @@ __network() {
 				nb=$(printf '%s\n' "$_netstat_out" | awk -v iface="$interface" '$1 == iface && $4 ~ /:/ { print $7; exit }')
 			fi
 			[ -n "$nb" ] && x2="$nb" || x2=0
-			printf "%s" "$x2" > "$cache"
-			[ "${t:-0}" -gt 0 ] 2>/dev/null || continue
-			[ "$have_cache" -eq 1 ] || continue
 		else
 			local iface rbytes rpackets rerrs rdrop rfifo rframe rcompressed rmulticast tbytes tpackets terrs tdrop tfifo tcolls tcarrier tcompressed
 			# 2>/dev/null: some hardened/sandboxed environments (Android via
@@ -75,8 +73,7 @@ __network() {
 			# "Permission denied" message would otherwise leak to the
 			# terminal on every refresh. A failed read leaves "$cache".dev
 			# empty, which the while-read loop below already treats the
-			# same as "no data this cycle" (falls back to the last cached
-			# rate via have_cache). GH #121
+			# same as "no data this cycle". GH #121
 			cat /proc/net/dev > "$cache".dev 2>/dev/null
 			while read iface rbytes rpackets rerrs rdrop rfifo rframe rcompressed rmulticast tbytes tpackets terrs tdrop tfifo tcolls tcarrier tcompressed; do
 				case "$iface" in
@@ -91,15 +88,15 @@ __network() {
 					;;
 				esac
 			done < "$cache".dev
-			printf "%s" "$x2" > "$cache"
-			[ "$have_cache" -eq 1 ] || continue
 		fi
-		rate=$((8*($x2 - $x1) / $t / 1024))  # in kbps
+		printf "%s %s\n" "$x2" "$t2" > "$cache"
+		[ -n "$t1" ] && t=$(($t2 - $t1)) && [ $t -gt 0 ] || continue
+		rate=$((8*($x2 - $x1) * 100 / $t / 1000))  # in kbps
 		[ "$rate" -lt 0 ] && rate=0
 		if [ $rate -gt $NETWORK_THRESHOLD ]; then
 			case "$NETWORK_UNITS" in
 				bytes)
-					rate=$(($rate/8))
+					rate=$((($x2 - $x1) * 100 / $t / 1024))
 					if [ "$rate" -gt 1048576 ]; then
 						fpdiv "$rate" 1048576 1
 						rate=${_RET}
@@ -127,11 +124,12 @@ __network() {
 				;;
 			esac
 			[ -n "$rate" ] || continue
+			shown=1
 			color b m w; printf "%s%s" "$symbol" "$rate"; color -; color m w; printf "%s" "$unit"; color --
-		else
-			rm -f "$BYOBU_RUN_DIR/status.$BYOBU_BACKEND/network"*
 		fi
 	done
+	# Not for each direction: this also removes what byobu-status is writing
+	[ -n "$shown" ] || rm -f "$BYOBU_RUN_DIR/status.$BYOBU_BACKEND/network"*
 }
 
 # vi: syntax=sh ts=4 noexpandtab
