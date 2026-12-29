@@ -797,6 +797,42 @@ assert_true "ip_address: IPv6 interface follows the default route" \
 	"grep -q 'def != \"\" ? def : iface' '$_ip'"
 unset _ip
 
+# network: traffic that goes mostly one way still shows, and the rate is over
+# the time since the last reading, whether that was 3 seconds ago or not.
+# _network UP DOWN SECONDS: the status that many bytes and seconds later
+_network() (
+	. "$BYOBU_PREFIX/lib/byobu/network"
+	MONITORED_NETWORK=eth0 NETWORK_THRESHOLD=20 ICON_UP='^' ICON_DN='v'
+	color() { :; }
+	cat() { printf '  eth0: %s 0 0 0 0 0 0 0 %s 0 0 0 0 0 0 0\n' "$_rx" "$_tx"; }
+	_dir="$BYOBU_RUN_DIR/cache.tmux" _new="$BYOBU_RUN_DIR/status.tmux/network.new.1"
+	mkdir -p "$_dir" "${_new%/*}"
+	rm -f "$_dir"/network.*
+	_tx=1000 _rx=1000
+	__network > "$_new"
+	for _i in up down; do
+		read -r _bytes _time < "$_dir/network.$_i"
+		printf '%s %s\n' "$_bytes" "$((_time - $3 * 100))" > "$_dir/network.$_i"
+	done
+	_tx=$((_tx + $1)) _rx=$((_rx + $2))
+	__network > "$_new"
+	# As in byobu-status, nothing is shown if the file is gone
+	command cat "$_new" 2>/dev/null
+)
+assert_eq "network: a download shows, its few acks don't" \
+	"$(_network 5000 25050000 100)" "v2.0Mb"
+assert_eq "network: an upload shows, its few acks don't" \
+	"$(_network 25050000 5000 100)" "^2.0Mb"
+assert_eq "network: both directions show" \
+	"$(_network 25050000 12650000 100)" "^2.0Mbv1.0Mb"
+assert_eq "network: the same speed over a shorter time" \
+	"$(_network 500 12525000 50)" "v2.0Mb"
+assert_eq "network: nothing shows below the threshold" \
+	"$(_network 125000 125000 100)" ""
+assert_eq "network: in bytes" \
+	"$(NETWORK_UNITS=bytes; _network 5000 250500000 100)" "v2.4MB/s"
+unset -f _network
+
 # ---------------------------------------------------------------------------
 # Section 34 — LP: #1840728  byobu-enable installs into .bashrc / .zshrc
 # ---------------------------------------------------------------------------
