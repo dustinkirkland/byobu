@@ -1872,6 +1872,144 @@ unset -f _asrun
 unset _as_py _as_prefix _cc _cc_before _out
 
 # ---------------------------------------------------------------------------
+# Section 43 — updates_available: RPM trigger (dnf5 never invalidated the cache)
+# ---------------------------------------------------------------------------
+# ___update_needed only knew dnf4's /var/cache/dnf/packages.db, which dnf5
+# (Fedora 41+) no longer creates, so on Fedora the count was written once and
+# then never recalculated. The RPM trigger has to sit before the PackageKit
+# branch, whose >5s guard makes byobu's own pkcon run non-repeating
+# (LP: #1828115), and it must only ever answer "re-count": when nothing
+# changed, evaluation falls through to that branch unchanged.
+
+_ua="$BYOBU_PREFIX/lib/byobu/updates_available"
+_uadir=$(mktemp -d)
+mkdir -p "$_uadir/run/status.tmux" "$_uadir/run/.last.tmux"
+_ua_old="$_uadir/cache"
+_ua_db="$_uadir/rpmdb"
+: > "$_ua_old"
+: > "$_ua_db"
+touch -d '2021-01-01 00:00:00' "$_ua_old"
+touch -d '2020-01-01 00:00:00' "$_ua_db"
+
+# The file list is overridable, so this works on non-RPM hosts too
+_ua_rpm_changed() { ( . "$_ua"; BYOBU_UPDATES_RPM="$1" ___rpm_changed "$2" ); }
+assert_false "___rpm_changed: unchanged rpmdb does not trigger" \
+	"_ua_rpm_changed '$_ua_db' '$_ua_old'"
+touch -d '2022-01-01 00:00:00' "$_ua_db"
+assert_true "___rpm_changed: packages installed after the cache trigger" \
+	"_ua_rpm_changed '$_ua_db' '$_ua_old'"
+assert_false "___rpm_changed: missing files never trigger" \
+	"_ua_rpm_changed '$_uadir/nonexistent' '$_ua_old'"
+
+# A count of 0 must clear the rendered segment, for both field layouts the
+# branches produce (pkcon writes "n sec", dnf writes "n"). This is what made
+# the counter stick: as long as the count never became 0, this path was dead.
+_ua_status="$_uadir/run/status.tmux/updates_available"
+printf '%s\n' '0 0' > "$_uadir/zero-two"
+printf '%s' '24 ' > "$_ua_status"
+( . "$_ua"; BYOBU_RUN_DIR="$_uadir/run"; BYOBU_BACKEND=tmux; ___print_updates "$_uadir/zero-two" ) >/dev/null
+assert_false "___print_updates: a zero count clears the status cache" \
+	"[ -e '$_ua_status' ]"
+printf '%s\n' '0' > "$_uadir/zero-one"
+printf '%s' '24' > "$_ua_status"
+( . "$_ua"; BYOBU_RUN_DIR="$_uadir/run"; BYOBU_BACKEND=tmux; ___print_updates "$_uadir/zero-one" ) >/dev/null
+assert_false "___print_updates: single-field zero clears it too" \
+	"[ -e '$_ua_status' ]"
+
+# Order matters: rpm before PackageKit, and the old dnf4 block is subsumed
+_ua_r=$(grep -n '___rpm_changed "$mycache"' "$_ua" | cut -d: -f1)
+_ua_p=$(grep -n '/var/lib/PackageKit/transactions.db" ]' "$_ua" | cut -d: -f1)
+assert_true "updates_available: rpm trigger is checked before PackageKit" \
+	"[ -n '$_ua_r' ] && [ -n '$_ua_p' ] && [ '$_ua_r' -lt '$_ua_p' ]"
+assert_eq "updates_available: dead dnf4 trigger branch is gone" \
+	"$(grep -c '\[ -e "/var/cache/dnf/packages.db" \]' "$_ua")" "0"
+
+rm -rf "$_uadir"
+unset _ua _uadir _ua_old _ua_db _ua_status _ua_r _ua_p
+unset -f _ua_rpm_changed
+
+
+# ---------------------------------------------------------------------------
+# Section 44 — updates_available: a count is written, even zero
+# ---------------------------------------------------------------------------
+# On dnf5/PackageKit systems the pkcon branch wrote an empty cache when there
+# were no updates. byobu-status installs only a *non-empty* cache entry, so
+# the previous count won forever: after `dnf upgrade` had installed
+# everything, the status bar kept showing 24 while `dnf list --upgrades`
+# returned nothing. The package managers are faked on PATH and the real ones
+# are hidden through BYOBU_TEST, the technique Sections 39/41 use for `ls`.
+
+_ua="$BYOBU_PREFIX/lib/byobu/updates_available"
+_uadir=$(mktemp -d)
+mkdir -p "$_uadir/bin" "$_uadir/run/cache.tmux"
+_ua_cache="$_uadir/run/cache.tmux/updates-available"
+
+# _ua_stub <name> <output>: fake <name> on PATH, printing <output>
+_ua_stub() {
+	if [ -n "$2" ]; then
+		printf '#!/bin/sh\ncat <<"STUB_EOF"\n%s\nSTUB_EOF\n' "$2"
+	else
+		printf '#!/bin/sh\nexit 0\n'
+	fi > "$_uadir/bin/$1"
+	chmod +x "$_uadir/bin/$1"
+}
+
+# _ua_count <managers to hide>: run ___update_cache and wait for the
+# backgrounded writer, as get_status() would
+_ua_count() {
+	rm -f "$_ua_cache"
+	(
+		export PATH="$_uadir/bin:$PATH" BYOBU_BACKEND=tmux BYOBU_RUN_DIR="$_uadir/run"
+		export BYOBU_TEST=_ua_have _UA_ABSENT="$1"
+		_ua_have() { case " $_UA_ABSENT " in *" $1 "*) return 1 ;; esac; command -v "$1" >/dev/null 2>&1; }
+		. "$_ua"
+		___update_cache "$_ua_cache"
+		_i=0
+		while [ ! -s "$_ua_cache" ] && [ $_i -lt 50 ]; do sleep 0.1; _i=$((_i + 1)); done
+	)
+}
+
+_ua_absent="apt apt-get dnf zypper yum pacman opkg brew apk"
+
+if [ -x /usr/lib/update-notifier/apt-check ]; then
+	echo "  skip: updates_available cache tests (apt-check installed, branch cannot be forced)"
+else
+	# Zero updates: the cache must carry a count, not stay empty (was the bug)
+	_ua_stub pkcon 'Transaction: Getting updates
+Status: Finished
+Results:
+There are no updates available at this time.'
+	_ua_count "$_ua_absent"
+	assert_eq "updates_available: pkcon with no updates writes a zero count" \
+		"$(cat "$_ua_cache" 2>/dev/null)" "0 0"
+
+	# Upgrades present: the count keeps meaning what it meant before
+	_ua_stub pkcon 'Results:
+bash;5.2.37-1.fc45;x86_64;updates;The GNU Bourne Again shell
+vim-enhanced;9.1.1-1.fc45;x86_64;updates;A version of the VIM editor
+curl;8.10.1-1.fc45;x86_64;updates;Fetch files from remote servers'
+	_ua_count "$_ua_absent"
+	assert_eq "updates_available: pkcon counts the package lines" \
+		"$(cat "$_ua_cache" 2>/dev/null)" "3 0"
+
+	# The dnf branch must keep working: it writes a single field, unchanged
+	_ua_stub dnf ''
+	_ua_count "apt apt-get pkcon zypper yum pacman opkg brew apk"
+	assert_eq "updates_available: dnf with no upgrades writes 0" \
+		"$(cat "$_ua_cache" 2>/dev/null)" "0"
+	_ua_stub dnf 'kernel.x86_64 6.12.1-200.fc45 updates
+vim-enhanced.x86_64 9.1.1-1.fc45 updates
+curl.x86_64 8.10.1-1.fc45 updates'
+	_ua_count "apt apt-get pkcon zypper yum pacman opkg brew apk"
+	assert_eq "updates_available: dnf counts the upgrade lines" \
+		"$(cat "$_ua_cache" 2>/dev/null)" "3"
+fi
+
+rm -rf "$_uadir"
+unset _ua _uadir _ua_cache _ua_absent
+unset -f _ua_stub _ua_count
+
+# ---------------------------------------------------------------------------
 # Results
 # ---------------------------------------------------------------------------
 
