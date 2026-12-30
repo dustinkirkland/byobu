@@ -19,6 +19,23 @@
 #    You should have received a copy of the GNU General Public License
 #    along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+# RPM family: rpmdb records the installed package set (the counterpart of
+# /var/log/dpkg.log), the caches carry the repository metadata. dnf5
+# (Fedora 41+) writes /var/cache/libdnf5 and no longer creates
+# /var/cache/dnf/packages.db, so the check that used to sit at the end of
+# ___update_needed never fired and a stale count could stay forever.
+: "${BYOBU_UPDATES_RPM:=/var/lib/rpm/rpmdb.sqlite /var/lib/rpm/Packages /var/cache/dnf/packages.db /var/cache/libdnf5}"
+
+# ___rpm_changed <cache>: true if the RPM package database or a metadata
+# cache is newer than <cache>
+___rpm_changed() {
+	local f
+	for f in $BYOBU_UPDATES_RPM; do
+		[ "$f" -nt "$1" ] && return 0
+	done
+	return 1
+}
+
 ___print_updates() {
 	local u= s=
 	read u s < "$1"
@@ -115,6 +132,11 @@ ___update_needed() {
 		else
 			return 1
 		fi
+	elif ___rpm_changed "$mycache"; then
+		# Only ever answers "re-count", never "don't": when nothing changed,
+		# evaluation falls through to the PackageKit branch below, which
+		# keeps its own >5s guard and its reaction to other PK clients.
+		return 0
 	elif [ -e "/var/lib/PackageKit/transactions.db" ]; then
 		# PackageKit records our own get-updates in transactions.db, which
 		# can land just after the cache is written; then the db always
@@ -163,9 +185,6 @@ ___update_needed() {
 		# nothing new has been installed, so check wether the
 		# formulae database was updated
 		[ "$prefix/Library/Formula" -nt "$mycache" ]
-		return $?
-	elif [ -e "/var/cache/dnf/packages.db" ]; then
-		[ "/var/cache/dnf/packages.db" -nt "$mycache" ]
 		return $?
 	fi
 	return 1

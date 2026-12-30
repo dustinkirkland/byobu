@@ -1872,6 +1872,64 @@ unset -f _asrun
 unset _as_py _as_prefix _cc _cc_before _out
 
 # ---------------------------------------------------------------------------
+# Section 43 — updates_available: RPM trigger (dnf5 never invalidated the cache)
+# ---------------------------------------------------------------------------
+# ___update_needed only knew dnf4's /var/cache/dnf/packages.db, which dnf5
+# (Fedora 41+) no longer creates, so on Fedora the count was written once and
+# then never recalculated. The RPM trigger has to sit before the PackageKit
+# branch, whose >5s guard makes byobu's own pkcon run non-repeating
+# (LP: #1828115), and it must only ever answer "re-count": when nothing
+# changed, evaluation falls through to that branch unchanged.
+
+_ua="$BYOBU_PREFIX/lib/byobu/updates_available"
+_uadir=$(mktemp -d)
+mkdir -p "$_uadir/run/status.tmux" "$_uadir/run/.last.tmux"
+_ua_old="$_uadir/cache"
+_ua_db="$_uadir/rpmdb"
+: > "$_ua_old"
+: > "$_ua_db"
+touch -d '2021-01-01 00:00:00' "$_ua_old"
+touch -d '2020-01-01 00:00:00' "$_ua_db"
+
+# The file list is overridable, so this works on non-RPM hosts too
+_ua_rpm_changed() { ( . "$_ua"; BYOBU_UPDATES_RPM="$1" ___rpm_changed "$2" ); }
+assert_false "___rpm_changed: unchanged rpmdb does not trigger" \
+	"_ua_rpm_changed '$_ua_db' '$_ua_old'"
+touch -d '2022-01-01 00:00:00' "$_ua_db"
+assert_true "___rpm_changed: packages installed after the cache trigger" \
+	"_ua_rpm_changed '$_ua_db' '$_ua_old'"
+assert_false "___rpm_changed: missing files never trigger" \
+	"_ua_rpm_changed '$_uadir/nonexistent' '$_ua_old'"
+
+# A count of 0 must clear the rendered segment, for both field layouts the
+# branches produce (pkcon writes "n sec", dnf writes "n"). This is what made
+# the counter stick: as long as the count never became 0, this path was dead.
+_ua_status="$_uadir/run/status.tmux/updates_available"
+printf '%s\n' '0 0' > "$_uadir/zero-two"
+printf '%s' '24 ' > "$_ua_status"
+( . "$_ua"; BYOBU_RUN_DIR="$_uadir/run"; BYOBU_BACKEND=tmux; ___print_updates "$_uadir/zero-two" ) >/dev/null
+assert_false "___print_updates: a zero count clears the status cache" \
+	"[ -e '$_ua_status' ]"
+printf '%s\n' '0' > "$_uadir/zero-one"
+printf '%s' '24' > "$_ua_status"
+( . "$_ua"; BYOBU_RUN_DIR="$_uadir/run"; BYOBU_BACKEND=tmux; ___print_updates "$_uadir/zero-one" ) >/dev/null
+assert_false "___print_updates: single-field zero clears it too" \
+	"[ -e '$_ua_status' ]"
+
+# Order matters: rpm before PackageKit, and the old dnf4 block is subsumed
+_ua_r=$(grep -n '___rpm_changed "$mycache"' "$_ua" | cut -d: -f1)
+_ua_p=$(grep -n '/var/lib/PackageKit/transactions.db" ]' "$_ua" | cut -d: -f1)
+assert_true "updates_available: rpm trigger is checked before PackageKit" \
+	"[ -n '$_ua_r' ] && [ -n '$_ua_p' ] && [ '$_ua_r' -lt '$_ua_p' ]"
+assert_eq "updates_available: dead dnf4 trigger branch is gone" \
+	"$(grep -c '\[ -e "/var/cache/dnf/packages.db" \]' "$_ua")" "0"
+
+rm -rf "$_uadir"
+unset _ua _uadir _ua_old _ua_db _ua_status _ua_r _ua_p
+unset -f _ua_rpm_changed
+
+
+# ---------------------------------------------------------------------------
 # Results
 # ---------------------------------------------------------------------------
 
