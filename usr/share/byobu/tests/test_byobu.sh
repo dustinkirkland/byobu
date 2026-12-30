@@ -1930,6 +1930,86 @@ unset -f _ua_rpm_changed
 
 
 # ---------------------------------------------------------------------------
+# Section 44 — updates_available: a count is written, even zero
+# ---------------------------------------------------------------------------
+# On dnf5/PackageKit systems the pkcon branch wrote an empty cache when there
+# were no updates. byobu-status installs only a *non-empty* cache entry, so
+# the previous count won forever: after `dnf upgrade` had installed
+# everything, the status bar kept showing 24 while `dnf list --upgrades`
+# returned nothing. The package managers are faked on PATH and the real ones
+# are hidden through BYOBU_TEST, the technique Sections 39/41 use for `ls`.
+
+_ua="$BYOBU_PREFIX/lib/byobu/updates_available"
+_uadir=$(mktemp -d)
+mkdir -p "$_uadir/bin" "$_uadir/run/cache.tmux"
+_ua_cache="$_uadir/run/cache.tmux/updates-available"
+
+# _ua_stub <name> <output>: fake <name> on PATH, printing <output>
+_ua_stub() {
+	if [ -n "$2" ]; then
+		printf '#!/bin/sh\ncat <<"STUB_EOF"\n%s\nSTUB_EOF\n' "$2"
+	else
+		printf '#!/bin/sh\nexit 0\n'
+	fi > "$_uadir/bin/$1"
+	chmod +x "$_uadir/bin/$1"
+}
+
+# _ua_count <managers to hide>: run ___update_cache and wait for the
+# backgrounded writer, as get_status() would
+_ua_count() {
+	rm -f "$_ua_cache"
+	(
+		export PATH="$_uadir/bin:$PATH" BYOBU_BACKEND=tmux BYOBU_RUN_DIR="$_uadir/run"
+		export BYOBU_TEST=_ua_have _UA_ABSENT="$1"
+		_ua_have() { case " $_UA_ABSENT " in *" $1 "*) return 1 ;; esac; command -v "$1" >/dev/null 2>&1; }
+		. "$_ua"
+		___update_cache "$_ua_cache"
+		_i=0
+		while [ ! -s "$_ua_cache" ] && [ $_i -lt 50 ]; do sleep 0.1; _i=$((_i + 1)); done
+	)
+}
+
+_ua_absent="apt apt-get dnf zypper yum pacman opkg brew apk"
+
+if [ -x /usr/lib/update-notifier/apt-check ]; then
+	echo "  skip: updates_available cache tests (apt-check installed, branch cannot be forced)"
+else
+	# Zero updates: the cache must carry a count, not stay empty (was the bug)
+	_ua_stub pkcon 'Transaction: Getting updates
+Status: Finished
+Results:
+There are no updates available at this time.'
+	_ua_count "$_ua_absent"
+	assert_eq "updates_available: pkcon with no updates writes a zero count" \
+		"$(cat "$_ua_cache" 2>/dev/null)" "0 0"
+
+	# Upgrades present: the count keeps meaning what it meant before
+	_ua_stub pkcon 'Results:
+bash;5.2.37-1.fc45;x86_64;updates;The GNU Bourne Again shell
+vim-enhanced;9.1.1-1.fc45;x86_64;updates;A version of the VIM editor
+curl;8.10.1-1.fc45;x86_64;updates;Fetch files from remote servers'
+	_ua_count "$_ua_absent"
+	assert_eq "updates_available: pkcon counts the package lines" \
+		"$(cat "$_ua_cache" 2>/dev/null)" "3 0"
+
+	# The dnf branch must keep working: it writes a single field, unchanged
+	_ua_stub dnf ''
+	_ua_count "apt apt-get pkcon zypper yum pacman opkg brew apk"
+	assert_eq "updates_available: dnf with no upgrades writes 0" \
+		"$(cat "$_ua_cache" 2>/dev/null)" "0"
+	_ua_stub dnf 'kernel.x86_64 6.12.1-200.fc45 updates
+vim-enhanced.x86_64 9.1.1-1.fc45 updates
+curl.x86_64 8.10.1-1.fc45 updates'
+	_ua_count "apt apt-get pkcon zypper yum pacman opkg brew apk"
+	assert_eq "updates_available: dnf counts the upgrade lines" \
+		"$(cat "$_ua_cache" 2>/dev/null)" "3"
+fi
+
+rm -rf "$_uadir"
+unset _ua _uadir _ua_cache _ua_absent
+unset -f _ua_stub _ua_count
+
+# ---------------------------------------------------------------------------
 # Results
 # ---------------------------------------------------------------------------
 

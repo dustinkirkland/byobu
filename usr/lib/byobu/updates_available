@@ -78,7 +78,12 @@ ___update_cache() {
 		flock -xn "$flock" apt-get -s -o Debug::NoLocking=true upgrade | grep -c ^Inst >$mycache 2>/dev/null &
 	elif eval $BYOBU_TEST pkcon >/dev/null; then
 		# use packagekit to show list of packages
-		LC_ALL=C flock -xn "$flock" pkcon get-updates -p | awk '/^Results:$/ { start=NR }; /^Security/ { security++ }; END { if (!/There are no updates available at this time./) { print NR-start, security }}' > "$mycache" 2>/dev/null &
+		# Always write a count, even zero. byobu-status installs only a
+		# non-empty cache entry, so an empty one pinned the previous count
+		# forever and the "clear the display on 0" path in ___print_updates
+		# was unreachable. Counting stays the same (the lines below
+		# "Results:"), so the value keeps meaning what it meant before.
+		LC_ALL=C flock -xn "$flock" pkcon get-updates -p | awk '/^Results:$/ { start=NR }; /^Security/ { security++ }; /There are no updates available/ { none=1 }; END { if (none || !start) { print "0", security+0 } else { print NR-start, security+0 } }' > "$mycache" 2>/dev/null &
 	elif eval $BYOBU_TEST zypper >/dev/null; then
 		# If zypper exists, use it
 		flock -xn "$flock" zypper --no-refresh lu --best-effort | grep -c 'v |' >$mycache 2>/dev/null &
